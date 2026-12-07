@@ -17,12 +17,13 @@ from ..verifiers import source_api, ts_api_surface
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", ".tox", ".mypy_cache",
              ".pytest_cache", "site-packages", ".next", "coverage", ".covenant"}
-NOT_PACKAGES = {"tests", "test", "docs", "doc", "examples", "example", "scripts", "benchmarks", "migrations", "alembic"}
+NOT_PACKAGES = {"tests", "test", "testing", "docs", "doc", "docs_src", "examples", "example", "scripts", "benchmarks",
+                "migrations", "alembic", "packaging", "tools", "tasks", "vendor", "contrib", "dummyserver"}
 DATA_DIRS = ["data", "storage", "uploads", "user_data", "userdata", "var", "db", "instance", "media"]
 DB_SUFFIXES = (".db", ".sqlite", ".sqlite3")
 MIGRATION_DIRS = ["alembic/versions", "migrations", "prisma/migrations", "db/migrate", "db/migrations"]
 TEST_RUNNERS = re.compile(
-    r"\b(pytest|py\.test|python -m pytest|tox|nox|npm (run )?test|yarn test|pnpm (run )?test|npx (jest|vitest)|jest|vitest|"
+    r"\b(pytest|py\.test|python -m pytest|(?:tox|nox)(?!\.)|npm (run )?test|yarn test|pnpm (run )?test|npx (jest|vitest)|jest|vitest|"
     r"go test|cargo test|make test|bun test)\b"
 )
 
@@ -70,16 +71,50 @@ def _walk(root: Path, max_depth: int = 4):
         yield Path(dirpath), filenames
 
 
+def _declared_python_name(root: Path) -> str | None:
+    pyproject = root / "pyproject.toml"
+    if pyproject.is_file():
+        try:
+            name = tomllib.loads(pyproject.read_text(encoding="utf-8")).get("project", {}).get("name")
+            if isinstance(name, str) and name.strip():
+                return re.sub(r"[-_.]+", "_", name.strip()).lower()
+        except (tomllib.TOMLDecodeError, OSError):
+            pass
+    return None
+
+
+def _looks_like_test_dir(path: Path) -> bool:
+    """Short test directories such as kombu's `t/` contain unit/ or test_*.py rather than library modules."""
+    if path.name != "t":
+        return False
+    return (path / "unit").is_dir() or any(path.glob("test_*.py"))
+
+
 def find_python_packages(root: Path) -> list[PythonPackage]:
-    found = []
-    for base, prefix in ((root, ""), (root / "src", "src")):
+    declared = _declared_python_name(root)
+
+    def scan(base: Path, prefix: str) -> list[PythonPackage]:
         if not base.is_dir():
-            continue
+            return []
+        found = []
         for child in sorted(base.iterdir()):
-            if child.is_dir() and (child / "__init__.py").is_file() and child.name not in NOT_PACKAGES:
-                if not child.name.startswith((".", "_")):
-                    found.append(PythonPackage(child.name, prefix))
-    return found
+            if not (child.is_dir() and (child / "__init__.py").is_file()):
+                continue
+            if child.name.startswith((".", "_")) or _looks_like_test_dir(child):
+                continue
+            if child.name in NOT_PACKAGES and child.name.lower() != declared:
+                continue
+            found.append(PythonPackage(child.name, prefix))
+        return found
+
+    # Standard src-layout projects keep their public package(s) in src/, not alongside root test helpers.
+    src_pkgs = scan(root / "src", "src")
+    if src_pkgs:
+        return src_pkgs
+    root_pkgs = scan(root, "")
+    if root_pkgs:
+        return root_pkgs
+    return scan(root / "lib", "lib")
 
 
 def find_ts_entries(root: Path) -> list[str]:
@@ -144,6 +179,19 @@ def find_db_tables(root: Path) -> list[str]:
     return list(dict.fromkeys(tables))
 
 
+def _strip_outer_quotes(cmd: str) -> str:
+    cmd = cmd.lstrip("|> ").strip()
+    if len(cmd) >= 2 and cmd[0] == cmd[-1] and cmd[0] in ("'", '"'):
+        cmd = cmd[1:-1].strip()
+    return cmd
+
+
+_UNRESOLVED_SHELL_VAR = re.compile(r"\$(?:\{?[A-Za-z_]\w*\}?)")
+_NON_RUN_FLAGS = re.compile(r"--(?:list(?:-sessions)?|version|help)\b")
+_SIDE_WORKFLOW = re.compile(r"(?:bench|lint|style|doc|downstream|release|publish|label|triage|backport)", re.I)
+_SUBSET_PYTEST = re.compile(r"\bpytest\b.*\btests/[\w./-]+")
+
+
 def find_test_commands(root: Path) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     workflows = root / ".github" / "workflows"
@@ -155,17 +203,20 @@ def find_test_commands(root: Path) -> list[tuple[str, str]]:
                     cmd = cmd[2:].strip()
                 if cmd.startswith("run:"):
                     cmd = cmd[4:].strip()
-                cmd = cmd.strip("'\"|> ").strip()
-                # `${{ matrix.x }}` is filled in by GitHub Actions; such a command can't run here.
+                cmd = _strip_outer_quotes(cmd)
+                # `${{ matrix.x }}` and `$NOX_SESSION` are CI-only; `--list-sessions` runs no tests.
                 # A `{...}`/`[...]` line is a YAML value (a matrix entry), not a command.
                 if (cmd and TEST_RUNNERS.search(cmd) and not cmd.startswith(("#", "-", "name:", "uses:", "{", "["))
-                        and "${{" not in cmd and not _INSTALL.match(cmd) and not _PLUMBING.match(cmd)):
+                        and "${{" not in cmd and not _UNRESOLVED_SHELL_VAR.search(cmd)
+                        and not _NON_RUN_FLAGS.search(cmd)
+                        and not _INSTALL.match(cmd) and not _PLUMBING.match(cmd)):
                     found.append((cmd, f".github/workflows/{wf.name}"))
     makefile = root / "Makefile"
     if makefile.is_file() and re.search(r"^test\s*:", makefile.read_text(encoding="utf-8", errors="ignore"), re.M):
         found.append(("make test", "Makefile"))
     for marker, cmd in (("go.mod", "go test ./..."), ("Cargo.toml", "cargo test"), ("pom.xml", "mvn -q test"),
-                        ("build.gradle", "./gradlew test"), ("build.gradle.kts", "./gradlew test")):
+                        ("build.gradle", "./gradlew test"), ("build.gradle.kts", "./gradlew test"),
+                        ("noxfile.py", "nox"), ("tox.ini", "tox")):
         if (root / marker).is_file():
             found.append((cmd, marker))
     pkg = root / "package.json"
@@ -193,9 +244,13 @@ def find_test_commands(root: Path) -> list[tuple[str, str]]:
     unique: dict[str, str] = {}
     for cmd, src in found:
         unique.setdefault(cmd, src)
-    # Best first: the main test suite over type checks and linters, then commands this
-    # machine can run (a CI step may use a tool, like uv or tox, that isn't installed here).
-    return sorted(unique.items(), key=lambda item: (_side_check(item[0]), not _runnable(item[0])))
+    # Best first: the main test suite over type checks/linters/narrow subsets/benchmark workflows,
+    # then commands this machine can run (a CI step may use a tool, like uv or tox, that isn't installed here).
+    return sorted(unique.items(), key=lambda item: (
+        _side_check(item[0]) or bool(_SIDE_WORKFLOW.search(item[1])),
+        bool(_SUBSET_PYTEST.search(item[0])),
+        not _runnable(item[0]),
+    ))
 
 
 # Shell plumbing that mentions a runner (`sed -i s/vitest/.../`, `xargs ... pytest`, `echo`) isn't the suite.
@@ -209,8 +264,12 @@ _INSTALL = re.compile(
     r"npm|yarn|pnpm|bun|cargo|go|gem|dotnet|uv)\s+(?:install|add|ci|sync|get|update|upgrade)\b", re.I)
 
 
-_SIDE_CHECKS = re.compile(r"--mypy|\bmypy\b|\bpyright\b|\bruff\b|\bflake8\b|\blint\b|\bcoveralls\b|--collect-only|benchmark|codspeed|"
-    r"\b(?:tox|nox)\b.*\s-[es]\s*(?:typing|types?|mypy|docs?|lint|style|format\w*|pre-?commit|check)\b", re.I)
+_SIDE_CHECKS = re.compile(
+    r"--mypy|\bmypy\b|\bpyright\b|\bruff\b|\bflake8\b|\bpydocstyle\b|\bpylint\b|\bbandit\b|\bcodespell\b|\bdoc8\b|"
+    r"\blint\b|\bcoveralls\b|--collect-only|benchmark|codspeed|"
+    r"\b(?:tox|nox)\b.*\s-[es]\s*(?:typing|types?|mypy|docs?|lint\w*|style|format\w*|pre-?commit|check|pydocstyle|flake8|ruff)\b",
+    re.I,
+)
 
 
 def _side_check(cmd: str) -> bool:
