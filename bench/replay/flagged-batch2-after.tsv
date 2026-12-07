@@ -1,0 +1,62 @@
+repository	commit	subject	checkers	historical_disposition	note
+encode/uvicorn	4a9592078a75	Reject negative `--limit-max-requests-jitter` in the CLI (#3092)	api_surface_diff	rule break	-
+encode/uvicorn	07bd5d4c94c0	Validate `--header` format at the CLI boundary (#3200)	api_surface_diff	rule break	-
+urllib3/urllib3	b066a98bb505	Fix Memray availability checks and enable it on Python 3.15 (#5307)	no_suppressions	rule break	-
+urllib3/urllib3	a37bc93b65d6	Run tests in parallel (#5263)	dependency_diff	rule break	-
+python-humanize/humanize	a95004512dde	Correct clamp annotations for callable formatters and None (#516)	api_surface_diff	rule break	-
+agronholm/anyio	b8eb6ef5a4d6	Share asyncio worker threads across event loops and retire idle workers (#1406)	no_suppressions	rule break	-
+agronholm/anyio	49cb0203fa9f	Dropped Python 3.10 support	test_guard	rule break	-
+agronholm/anyio	72d189fa1d6f	Switched from mypy to Zuban for static type checking (#1261)	dependency_diff, no_suppressions	rule break	-
+sqlalchemy/alembic	bc025b03a4dd	Strip MySQL default quoting and parenthesis for numeric affinities	test_guard	rule break	-
+sqlalchemy/alembic	252bf0ae69db	Establish a single producer for type-bound CHECK constraints in batch	no_suppressions	rule break	-
+sqlalchemy/alembic	1bcba93ea047	Retain expressions for indexes created within batch mode	no_suppressions	rule break	-
+yaml/pyyaml	c2743653bc89	The yaml.load{,_all} functions require Loader= now	api_surface_diff	rule break	-
+yaml/pyyaml	a98fd6088e81	Move tests to pytest	test_guard	rule break	-
+PyCQA/isort	5283a334a7ea	Simplify skip-path tests and encapsulate gitignore guard	test_guard	rule break	-
+PyCQA/isort	2acb491e283d	refactor: simplify semicolon comment handling	test_guard	rule break	-
+celery/kombu	f210c516092a	Redis: restore Redis 6.0 support for REFRESH_BINDING and restore_visible (#2819) (#2820)	dependency_diff	rule break	-
+python-jsonschema/jsonschema	7b8177923f24	Drop support for 3.10 and 3.11, add it for pypy3.12.	api_surface_diff	false alarm	PEP 695 generic TypeVar alpha-rename (_F -> F)
+python-jsonschema/jsonschema	96233ef5f9d5	Use uv-native environments in CI and get rid of requirements files.	dependency_diff	rule break	-
+ai/nanoid	b8918c59054a	Reduce dependencies by moving to Rolldown instead of Webpack for Size Limit	dependency_diff	rule break	-
+ai/nanoid	57009b5eb8d7	Update Size Limit	dependency_diff	rule break	-
+ai/nanoid	c0d01e30b0ec	Remove JSR since Deno is dead	test_guard	rule break	-
+unjs/ufo	7959de5b49f5	fix(parseFilename): use optional chaining to access `opts.strict` (#284)	ts_api_surface_diff	rule break	-
+unjs/ufo	5f95528ac877	fix: fix `parsePath` return type (#293)	ts_api_surface_diff	rule break	-
+date-fns/date-fns	d948ec151d39	Preserve but deprecate CDN versions for v4, set up v5 with polyfills	no_debug_code	rule break	-
+date-fns/date-fns	4098115cf705	Migrate to Rolldown as the packages builder	test_guard	rule break	-
+date-fns/date-fns	21006241cf39	Upgrade dev env	dependency_diff	rule break	-
+unjs/defu	4111333b7f83	fix: only merge plain objects (#111)	test_guard	rule break	-
+unjs/defu	23cc432b4050	chore: update repo	dependency_diff	rule break	-
+trpc/trpc	33320079c8a6	feat(client): declare `splitLink`'s context with defaults (#8237)	ts_api_surface_diff	rule break	-
+trpc/trpc	2cb0bb7da861	test(openapi): give every test router an openapi.json snapshot and hey-api client (#8256)	test_guard	rule break	-
+sindresorhus/p-limit	2aeffd477ba0	Add `index` parameter to `map()` method	ts_api_surface_diff	false alarm	Callback parameter gained an extra argument (compatible in TS)
+sindresorhus/p-limit	ccb80b2721a6	Fix `limitFunction` type	ts_api_surface_diff	rule break	-
+sindresorhus/p-limit	d76231b44ec6	Make `.map()` method accept an iterable, not just array (#98)	ts_api_surface_diff	false alarm	Method parameter inside type alias widened from readonly array to Iterable
+fabian-hiller/valibot	ba623e971d41	fix(zod-to-valibot): convert the `.brand()` method (#1560)	no_suppressions	rule break	-
+fabian-hiller/valibot	af24c4ca4230	perf(types): match object schemas structurally in object methods (#1676)	ts_api_surface_diff	rule break	-
+markedjs/marked	201bfce495e6	feat: add inBlockquote to lexer state (#4222)	ts_api_surface_diff	rule break	-
+markedjs/marked	1038c7c6a321	feat: parameterize renderer and parser return types (#4277)	ts_api_surface_diff	rule break	-
+spf13/viper	d8387f662f42	refactor: segregate errors, config file not found interface	source_api_diff	rule break	-
+spf13/viper	2d525ac880f4	refactor: apply suggestions from code review	source_api_diff	rule break	-
+spf13/viper	b9dfcc5b9e7c	refactor: better naming, return original error for finder	source_api_diff	rule break	-
+spf13/viper	00a9d5df73dd	docs: better file not found example, remove file not found interface	source_api_diff	rule break	-
+gorilla/websocket	ce903f6d1d96	Reverts to v1.5.0	source_api_diff, test_guard	rule break	-
+gorilla/websocket	8915bad18b75	Improve bufio handling in Upgrader.Upgrade	test_guard	rule break	-
+gorilla/websocket	e064f32e3674	Implements HTTPS proxy functionality	secret_scan	rule break	-
+samber/lo	0b1e6c5935ec	feat(exp/simd): rewrite on go 1.27 portable simd package (#1005)	source_api_diff, test_guard	rule break	-
+chronotope/chrono	b04c42fda83f	Replace `target_arch = "wasm32"` with `target_family = "wasm"`	source_api_diff	unclear	Platform cfg gate broadened from wasm32 to wasm family
+TanStack/query	e16fe4866992	test(angular-query/inject-query): move type assertions from the runtime test back to 'test-d' (#12728)	test_guard	rule break	-
+TanStack/query	196186315e6d	fix(query-core): accept object literals for nullable query data (#12778)	ts_api_surface_diff	rule break	-
+tokio-rs/tokio	a99332abcf58	rt: prevent shard starvation in sharded blocking queue (#8532)	source_api_diff	rule break	-
+tokio-rs/tokio	8bdf1e9dfdaa	wasm: support the net feature on Emscripten (#8438)	source_api_diff	rule break	-
+rayon-rs/rayon	272ce97c1c6f	Merge pull request #1257 from cuviper/msrv-1.80	source_api_diff	false alarm	Equivalent Rust 1.80 associated type bound syntax
+rayon-rs/rayon	dcea6644cf40	Merge pull request #1262 from cuviper/relax-bounds	source_api_diff	false alarm	Associated type bound dropped (Item: Clone)
+rayon-rs/rayon	c9ae0472072c	Merge pull request #1293 from cuviper/array_windows	source_api_diff	false alarm	Struct moved to private submodule and re-exported with pub use
+rayon-rs/rayon	3b305a092a08	Merge pull request #1295 from cuviper/e2024	source_api_diff	false alarm	Removed pub struct in private sealed-trait module
+FasterXML/jackson-core	1e97e589b3de	Fix #1833: preserve textual flag in redacted ContentReference (#1834)	source_api_diff	rule break	-
+FasterXML/jackson-core	303bd22e086b	Honor `ALLOW_RS_CONTROL_CHAR` wherever TAB is allowed (#1862)	test_guard	rule break	-
+apache/commons-io	17f629f5e5ce	Replace test TempDirectory helper with JUnit @TempDir (#946)	test_guard	rule break	-
+apache/commons-lang	a9f5b33e867b	Make HashCodeBuilder.append(Object) cycle detection cheap for shallow paths (#1903)	test_guard	rule break	-
+jhy/jsoup	4f7d38383330	Add a Web query mode and migration (#2642)	test_guard	rule break	-
+ben-manes/caffeine	225b796e4104	fold the placeholder hand-off into PendingRefresh	test_guard	rule break	-
+ben-manes/caffeine	cc8505dbbacd	remove unnecessary allocations	source_api_diff, test_guard	rule break	-
