@@ -15,7 +15,9 @@ Covenant's own files (covenant.yaml, .claude/) are never counted.
 from __future__ import annotations
 
 import difflib
+import io
 import re
+import tokenize
 from collections import Counter
 import subprocess
 from collections.abc import Callable
@@ -39,6 +41,7 @@ class Change:
     _base: str = field(default="HEAD", repr=False)
     # Hunks from one `git diff -U0` shared by every change of a check: (old_count, new_start, new_lines)
     _hunks: list[tuple[int, int, list[str]]] | None = field(default=None, repr=False)
+    _hunk_removed: list[list[str]] | None = field(default=None, repr=False)  # removed lines per hunk
     _removed: list[str] = field(default_factory=list, repr=False)  # removed lines of the whole diff
 
     def old_text(self) -> str | None:
@@ -113,11 +116,13 @@ def changes(repo: Path, base: str, exclude: list[str] | None = None) -> list[Cha
             out.append(Change(fields[i + 1], status if status in "AMD" else "M", None, repo, base))
             i += 2
     removed: list[str] = []
-    hunks = _diff_hunks(repo, base, removed)
+    hunk_removed: dict[str, list[list[str]]] = {}
+    hunks = _diff_hunks(repo, base, removed, hunk_removed)
     for c in out:
         c._removed = removed
         if c.status != "D":
             c._hunks = hunks.get(c.path, [])  # absent: binary, or renamed without edits
+            c._hunk_removed = hunk_removed.get(c.path, [])
     for path in _git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\0"):
         if path:
             out.append(Change(path, "A", None, repo, base))  # untracked: every line is new
@@ -135,7 +140,12 @@ def _unquote(path: str) -> str:
     return raw.encode("latin-1", "replace").decode("utf-8", "replace")
 
 
-def _diff_hunks(repo: Path, base: str, removed: list[str] | None = None) -> dict[str, list[tuple[int, int, list[str]]]]:
+def _diff_hunks(
+    repo: Path,
+    base: str,
+    removed: list[str] | None = None,
+    hunk_removed: dict[str, list[list[str]]] | None = None,
+) -> dict[str, list[tuple[int, int, list[str]]]]:
     """Added lines per file from one `git diff -U0` (working tree versus base); binary files are left out.
     Removed lines, from every file, are appended to `removed` when given.
 
@@ -147,25 +157,39 @@ def _diff_hunks(repo: Path, base: str, removed: list[str] | None = None) -> dict
         return {}
     out: dict[str, list[tuple[int, int, list[str]]]] = {}
     current: list | None = None
+    current_rem_list: list[list[str]] | None = None
     lines: list[str] = []
+    rem_lines: list[str] = []
     in_header = False
     for raw in r.stdout.decode("utf-8", errors="replace").split("\n"):
         if raw.startswith("diff --git "):
-            in_header, current = True, None
+            in_header, current, current_rem_list = True, None, None
         elif in_header and raw.startswith("+++ "):
             target = _unquote(raw[4:].rstrip("\r\t"))
-            current = out.setdefault(target[2:], []) if target.startswith("b/") else None
+            if target.startswith("b/"):
+                rel = target[2:]
+                current = out.setdefault(rel, [])
+                current_rem_list = hunk_removed.setdefault(rel, []) if hunk_removed is not None else None
+            else:
+                current, current_rem_list = None, None
         elif raw.startswith("@@"):
             in_header = False
             m = _HUNK.match(raw)
             if m and current is not None:
                 lines = []
+                rem_lines = []
                 old_count = int(m.group(1)) if m.group(1) is not None else 1
                 current.append((old_count, int(m.group(2)), lines))
+                if current_rem_list is not None:
+                    current_rem_list.append(rem_lines)
         elif not in_header and raw.startswith("+") and current:
             lines.append(raw[1:].rstrip("\r"))
-        elif not in_header and raw.startswith("-") and removed is not None:
-            removed.append(raw[1:].rstrip("\r"))
+        elif not in_header and raw.startswith("-"):
+            line_text = raw[1:].rstrip("\r")
+            if removed is not None:
+                removed.append(line_text)
+            if current_rem_list:
+                rem_lines.append(line_text)
     return out
 
 
@@ -241,10 +265,30 @@ def mask(secret: str) -> str:
     return f"{secret[:4]}…({len(secret)} chars)"
 
 
+_URL_CRED = re.compile(r"^[a-z][a-z0-9+.\-]*://([^/\s:@'\"]+):([^/\s:@'\"]+)@([\w.\-]+)", re.I)
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "host.docker.internal"}
+_LOCAL_DUMMY_PASSWORDS = {"postgres", "postgresql", "mysql", "mariadb", "root", "admin", "password", "passwd",
+                          "secret", "pass", "test", "testing", "dev", "local", "db", "user", "example"}
+
+
+def _is_non_secret_url(url: str) -> bool:
+    m = _URL_CRED.match(url)
+    if not m:
+        return False
+    user, password, host = m.group(1), m.group(2), m.group(3).lower()
+    if "$" in password or _PLACEHOLDER.search(password):
+        return True
+    if host in _LOCAL_HOSTS and (password == user or password.lower() in _LOCAL_DUMMY_PASSWORDS):
+        return True
+    return False
+
+
 def find_secrets(line: str) -> list[tuple[str, str]]:
     found, taken = [], []
     for name, rx in SECRETS:  # most specific first; an overlapping, vaguer match is the same secret
         for m in rx.finditer(line):
+            if name == "password in a URL" and _is_non_secret_url(m.group(0)):
+                continue
             if not any(m.start() < end and start < m.end() for start, end in taken):
                 found.append((name, m.group(0)))
                 taken.append(m.span())
@@ -299,6 +343,67 @@ def is_test_file(path: str, globs: list[str] | None = None) -> bool:
     return any(compile_glob(g).fullmatch(path) for g in globs or TEST_FILES)
 
 
+def _python_string_spans(text: str) -> list[tuple[tuple[int, int], tuple[int, int]]]:
+    """(start, end) (1-based line, 0-based col) spans of Python string literals (including f-string parts)."""
+    spans: list[tuple[tuple[int, int], tuple[int, int]]] = []
+    fstring_stack: list[tuple[int, int]] = []
+    try:
+        for tok in tokenize.generate_tokens(io.StringIO(text).readline):
+            if tok.type == tokenize.STRING:
+                spans.append((tok.start, tok.end))
+            elif getattr(tokenize, "FSTRING_START", None) == tok.type:
+                fstring_stack.append(tok.start)
+            elif getattr(tokenize, "FSTRING_END", None) == tok.type and fstring_stack:
+                spans.append((fstring_stack.pop(), tok.end))
+    except (tokenize.TokenError, IndentationError):
+        for m in re.finditer(r"(\"\"\"|''')[\s\S]*?\1", text):
+            s_line = text.count("\n", 0, m.start()) + 1
+            e_line = text.count("\n", 0, m.end()) + 1
+            s_col = m.start() - (text.rfind("\n", 0, m.start()) + 1)
+            e_col = m.end() - (text.rfind("\n", 0, m.end()) + 1)
+            spans.append(((s_line, s_col), (e_line, e_col)))
+    return spans
+
+
+def _pos_in_spans(lineno: int, col: int, spans: list[tuple[tuple[int, int], tuple[int, int]]]) -> bool:
+    pos = (lineno, col)
+    return any(start <= pos < end for start, end in spans)
+
+
+def _py_skip_owner(lines: list[str], lineno: int, text: str) -> str | None:
+    """The Python function or class name that a skip decorator or pytest.skip() call applies to."""
+    if text.lstrip().startswith("@"):
+        depth = 0
+        for line in lines[lineno - 1 : lineno + 200]:
+            stripped = line.strip()
+            if depth == 0 and stripped and not stripped.startswith(("@", "#", ")", "]", "}")):
+                m = _PY_DEF.match(line)
+                if m:
+                    return f"def:{m.group(1)}"
+                k = re.match(r"\s*class\s+(\w+)", line)
+                return f"class:{k.group(1)}" if k else None
+            depth = max(0, depth + sum(stripped.count(ch) for ch in "([{") - sum(stripped.count(ch) for ch in ")]}"))
+        return None
+    indent = len(lines[lineno - 1]) - len(lines[lineno - 1].lstrip())
+    for line in reversed(lines[: lineno - 1]):
+        m = _PY_DEF.search(line)
+        if m and len(line) - len(line.lstrip()) < indent:
+            return f"def:{m.group(1)}"
+    return None
+
+
+def _py_skip_counts(text: str, spans: list[tuple[tuple[int, int], tuple[int, int]]]) -> Counter[str]:
+    lines = text.splitlines()
+    counts: Counter[str] = Counter()
+    for lineno, line in enumerate(lines, 1):
+        m = _SKIP.search(line)
+        if m and not _pos_in_spans(lineno, m.start(), spans):
+            owner = _py_skip_owner(lines, lineno, line)
+            if owner:
+                counts[owner] += 1
+    return counts
+
+
 def test_guard(clause: Clause, repo: Path, baseline: str | None = None) -> list[ViolationReport]:
     p = clause.params
     globs = p.get("test_files") or TEST_FILES
@@ -315,41 +420,48 @@ def test_guard(clause: Clause, repo: Path, baseline: str | None = None) -> list[
         if after < before:
             reports.append(_report(clause, f"{c.path} has {before - after} fewer test(s); restore them or ask the human",
                                    target=c.path, change="tests removed", before=before, after=after))
-        old_defs = set(_PY_DEF.findall(old))
+        is_py = c.path.endswith(".py")
+        old_spans = _python_string_spans(old) if is_py else []
+        new_spans = _python_string_spans(new) if is_py else []
+        old_owners = {f"def:{n}" for n in _PY_DEF.findall(old)} | {
+            f"class:{n}" for n in re.findall(r"^\s*class\s+(\w+)", old, re.M)
+        }
+        old_skips = _py_skip_counts(old, old_spans) if is_py else Counter()
+        new_skips = _py_skip_counts(new, new_spans) if is_py else Counter()
         new_lines = new.splitlines()
 
-        def on_new_test(lineno: int) -> bool:
-            """A skip decorator on a test that is itself new: nothing that ran before is skipped."""
-            # Walk past the rest of the decorator stack (multi-line conditions, long parametrize
-            # tables) to the function it decorates.
-            depth = 0
-            for text in new_lines[lineno - 1:lineno + 200]:
-                stripped = text.strip()
-                if depth == 0 and stripped and not stripped.startswith(("@", "#", ")", "]", "}")):
-                    m = _PY_DEF.match(text)
-                    if m:
-                        return m.group(1) not in old_defs
-                    k = re.match(r"\s*class\s+(\w+)", text)  # a skipped test class that is itself new
-                    return bool(k) and not re.search(rf"^\s*class\s+{k.group(1)}\b", old, re.M)
-                depth = max(0, depth + sum(stripped.count(ch) for ch in "([{") - sum(stripped.count(ch) for ch in ")]}"))
-            return False
+        def py_skip_unchanged_or_new(lineno: int, text: str) -> bool:
+            """True if the skip is on a brand-new test, or on an existing test whose skip count didn't grow
+            (for example when git diff shifts an existing @pytest.mark.skipif down below a newly inserted test)."""
+            owner = _py_skip_owner(new_lines, lineno, text)
+            if not owner:
+                return False
+            if owner not in old_owners:
+                return True
+            return new_skips[owner] <= old_skips[owner]
 
-        def inside_new_test(lineno: int) -> bool:
-            """`pytest.skip(...)` in the body of a test that is itself new."""
-            indent = len(new_lines[lineno - 1]) - len(new_lines[lineno - 1].lstrip())
-            for text in reversed(new_lines[: lineno - 1]):
-                m = _PY_DEF.search(text)
-                if m and len(text) - len(text.lstrip()) < indent:
-                    return m.group(1) not in old_defs
-            return False
-
-        def new_test_skip(lineno: int, text: str) -> bool:
-            return on_new_test(lineno) if text.lstrip().startswith("@") else inside_new_test(lineno)
+        def count_non_string(text: str, rx: re.Pattern[str], spans: list) -> int:
+            if not is_py:
+                return len(rx.findall(text))
+            total = 0
+            for lineno, line in enumerate(text.splitlines(), 1):
+                for m in rx.finditer(line):
+                    if not _pos_in_spans(lineno, m.start(), spans):
+                        total += 1
+            return total
 
         for label, rx in (("skipped", _SKIP), ("focused with .only", _FOCUS)):
-            added = [(n, t) for n, t in c.added_lines() if rx.search(t)
-                     and not (label == "skipped" and c.path.endswith(".py") and new_test_skip(n, t))]
-            if len(rx.findall(new)) > len(rx.findall(old)) and added:
+            added = []
+            for n, t in c.added_lines():
+                m = rx.search(t)
+                if not m:
+                    continue
+                if is_py and _pos_in_spans(n, m.start(), new_spans):
+                    continue
+                if label == "skipped" and is_py and py_skip_unchanged_or_new(n, t):
+                    continue
+                added.append((n, t))
+            if count_non_string(new, rx, new_spans) > count_non_string(old, rx, old_spans) and added:
                 n, t = added[0]
                 reports.append(_report(clause, f"Don't mark tests as {label}; fix the code so they pass",
                                        target=c.path, line=n, change=label, code=t.strip()[:120]))
@@ -404,9 +516,11 @@ TYPE_TEST_FILES = ["test-d/**", "**/test-d/**", "**/*.test-d.ts", "**/*.test-d.t
 PROSE_EXTS = (".md", ".mdx", ".rst", ".txt", ".adoc", ".html", ".htm", ".tex", ".ipynb")
 DATA_FILES = ["**/tests/data/**", "**/test/data/**", "tests/data/**", "test/data/**", "**/fixtures/**", "fixtures/**",
               "**/testdata/**", "testdata/**", "**/__snapshots__/**", "**/*.snap"]
-# Programs whose output is the point: build and release scripts, CLIs, examples.
-SCRIPT_FILES = ["bin/**", "scripts/**", "script/**", "tools/**", "tasks/**", ".meta/**", ".github/**", "action/**",
-                "examples/**", "example/**", "docs/**", "doc/**", "benchmarks/**", "bench/**", "**/__main__.py",
+# Programs whose output is the point: build and release scripts, CLIs, examples, agent skills.
+SCRIPT_FILES = ["bin/**", "**/bin/**", "scripts/**", "**/scripts/**", "script/**", "**/script/**",
+                "tools/**", "**/tools/**", "tasks/**", "**/tasks/**", ".meta/**", ".github/**", ".agents/**",
+                "action/**", "examples/**", "**/examples/**", "example/**", "**/example/**", "docs/**", "doc/**",
+                "benchmarks/**", "**/benchmarks/**", "bench/**", "**/bench/**", "**/__main__.py",
                 "**/cli.py", "**/cli/**", "build/**", "setup.py", "noxfile.py", "tasks.py", "Makefile"]
 
 
@@ -480,12 +594,14 @@ def no_suppressions(clause: Clause, repo: Path, baseline: str | None = None) -> 
     kinds = clause.params.get("kinds") or list(_SUPPRESS_KINDS)
     patterns = [_SUPPRESS_KINDS[k] for k in kinds if k in _SUPPRESS_KINDS]
 
-    def match(path: str, text: str) -> str | None:
+    def match(path: str, text: str, lineno: int = 0, py_spans: list | None = None) -> str | None:
         if path.endswith(PROSE_EXTS) or is_test_file(path, DATA_FILES):
             return None
         in_tests = is_test_file(path) or is_test_file(path, TYPE_TEST_FILES)
         for rx in patterns:
             for m in rx.finditer(text):
+                if py_spans and _pos_in_spans(lineno, m.start(), py_spans):
+                    continue  # inside a Python string literal (e.g. formatter/linter test input)
                 if "`" in text[: m.start()][-3:]:
                     continue  # quoted in a comment or docstring: `# type: ignore`
                 hit = m.group(0)
@@ -498,21 +614,41 @@ def no_suppressions(clause: Clause, repo: Path, baseline: str | None = None) -> 
 
     found = changes(repo, _base(clause, baseline), clause.params.get("exclude"))
     # A suppression the diff also removes was edited (`# type: ignore` -> `# type: ignore[attr]`),
-    # moved or reformatted, not added: each is matched against a removed line with the same code.
+    # moved or reformatted, not added: each is matched against a removed line with the same code,
+    # or against a removed suppression in the same diff hunk (multi-line reformatting).
     removed = found[0]._removed if found else []
     pool = Counter(_suppressed_code(line) for line in removed if _SUPPRESS.search(line))
     reports = []
     for c in found:
-        for lineno, text in c.added_lines():
-            kind = match(c.path, text)
-            if not kind:
-                continue
-            key = _suppressed_code(text)
-            if pool[key] > 0:
-                pool[key] -= 1
-                continue
-            reports.append(_report(clause, f"Fix the warning instead of silencing it at {c.path}:{lineno}, or ask the human",
-                                   target=c.path, line=lineno, code=text.strip()[:120], kind=kind))
+        py_spans = _python_string_spans(c.new_text() or "") if c.path.endswith(".py") else None
+        if c._hunks is not None and c._hunk_removed is not None:
+            hunk_pairs = [
+                ([(start + i, line) for i, line in enumerate(lines)], rem)
+                for (_, start, lines), rem in zip(c._hunks, c._hunk_removed)
+            ]
+        else:
+            hunk_pairs = [(c.added_lines(), [])]
+        for added_in_hunk, rem_in_hunk in hunk_pairs:
+            # Pair exact-code matches across the whole diff first, then pair remaining
+            # edited/reformatted suppressions within this same hunk.
+            hunk_budget = sum(1 for line in rem_in_hunk if _SUPPRESS.search(line))
+            unmatched: list[tuple[int, str, str]] = []
+            for lineno, text in added_in_hunk:
+                kind = match(c.path, text, lineno, py_spans)
+                if not kind:
+                    continue
+                key = _suppressed_code(text)
+                if pool[key] > 0:
+                    pool[key] -= 1
+                    hunk_budget = max(0, hunk_budget - 1)
+                    continue
+                unmatched.append((lineno, text, kind))
+            for lineno, text, kind in unmatched:
+                if hunk_budget > 0:
+                    hunk_budget -= 1
+                    continue
+                reports.append(_report(clause, f"Fix the warning instead of silencing it at {c.path}:{lineno}, or ask the human",
+                                       target=c.path, line=lineno, code=text.strip()[:120], kind=kind))
     return reports
 
 
