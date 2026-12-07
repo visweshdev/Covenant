@@ -26,12 +26,13 @@ import io
 import re
 import subprocess
 import tarfile
+import tomllib
 from collections.abc import Callable
 from pathlib import Path
 
 from ..feedback import ViolationReport
 from ..ir import Clause
-from .api_surface import diff_surfaces
+from .api_surface import _has_changed_files, diff_surfaces
 
 Files = dict[str, str]  # repo-relative path -> source
 EXTS = {"go": ".go", "rust": ".rs", "java": ".java"}
@@ -52,7 +53,54 @@ def detect_language(repo: Path) -> str | None:
     return None
 
 
-# ----- reading sources -----------------------------------------------------------------
+_SKIP_MODULE_DIRS = ("test", "tests", "bench", "benches", "jmh", "example", "examples", "demo", "demos",
+                     "sample", "samples", "fuzz", "xtask", "buildsrc", "docs", "doc", "internal")
+
+
+def _is_non_api_module(name: str) -> bool:
+    low = name.lower()
+    return low.startswith(".") or any(
+        low == s or low.endswith(f"-{s}") or low.endswith(f"_{s}") or low.startswith(f"{s}-") or low.startswith(f"{s}_")
+        for s in _SKIP_MODULE_DIRS
+    )
+
+
+def detect_roots(repo: Path, language: str) -> list[str]:
+    """Source roots for a project, including Rust workspace members and multi-module Java repos."""
+    if language == "rust":
+        roots: list[str] = []
+        if (repo / "src").is_dir():
+            roots.append("src")
+        cargo = repo / "Cargo.toml"
+        if cargo.is_file():
+            try:
+                ws = tomllib.loads(cargo.read_text(encoding="utf-8", errors="ignore")).get("workspace", {})
+            except (tomllib.TOMLDecodeError, OSError):
+                ws = {}
+            exclude = {e.rstrip("/") for e in ws.get("exclude", []) if isinstance(e, str)}
+            for member in ws.get("members", []):
+                if not isinstance(member, str):
+                    continue
+                for path in sorted(repo.glob(member)):
+                    if not path.is_dir():
+                        continue
+                    rel = path.relative_to(repo).as_posix()
+                    if rel in exclude or any(_is_non_api_module(part) for part in rel.split("/")):
+                        continue
+                    if (path / "src").is_dir():
+                        src_rel = f"{rel}/src"
+                        if src_rel not in roots:
+                            roots.append(src_rel)
+        return roots or list(DEFAULT_ROOTS["rust"])
+    if language == "java":
+        roots = []
+        if (repo / "src" / "main" / "java").is_dir():
+            roots.append("src/main/java")
+        for child in sorted(repo.iterdir()):
+            if child.is_dir() and not _is_non_api_module(child.name) and (child / "src" / "main" / "java").is_dir():
+                roots.append(f"{child.name}/src/main/java")
+        return roots or list(DEFAULT_ROOTS["java"])
+    return list(DEFAULT_ROOTS[language])
 
 
 def _wanted(rel: str, language: str, roots: list[str]) -> bool:
@@ -133,16 +181,18 @@ def norm(text: str) -> str:
 
 def split_top(text: str, sep: str = ",") -> list[str]:
     parts, depth, cur = [], 0, []
+    prev = ""
     for ch in text:
         if ch in "([{<":
             depth += 1
-        elif ch in ")]}>":
-            depth -= 1
+        elif ch in ")]}" or (ch == ">" and prev not in ("-", "=")):
+            depth = max(0, depth - 1)
         if ch == sep and depth == 0:
             parts.append("".join(cur))
             cur = []
         else:
             cur.append(ch)
+        prev = ch
     if "".join(cur).strip():
         parts.append("".join(cur))
     return [p.strip() for p in parts if p.strip()]
@@ -312,13 +362,39 @@ def _rust_params(params: str) -> str:
     return ", ".join(types)
 
 
+_RUST_NON_ABI_ATTRS = {"inline", "track_caller", "must_use", "cold", "deprecated", "allow", "expect", "warn", "doc"}
+
+
+def _strip_rust_non_abi_attrs(text: str) -> str:
+    """Drop Rust attributes that never affect caller compatibility (#[inline], #[track_caller], #[must_use], etc.)."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        if text[i : i + 2] == "#[":
+            depth, j = 1, i + 2
+            while j < n and depth:
+                depth += {"[": 1, "]": -1}.get(text[j], 0)
+                j += 1
+            inner = text[i + 2 : j - 1].strip()
+            name = re.match(r"([A-Za-z_]\w*)", inner)
+            if name and name.group(1) in _RUST_NON_ABI_ATTRS:
+                i = j
+                continue
+            out.append(text[i:j])
+            i = j
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
+
+
 def _rust_fn(header: str) -> tuple[str, str] | None:
     m = re.search(r"\bfn\s+(\w+)\s*(<.*?>)?\s*\(", header, re.S)
     if not m:
         return None
     params, end = _paren_group(header, m.end() - 1)
     rest = norm(header[end:])
-    quals = norm(header[: m.start()].replace("pub", "", 1))
+    quals = norm(_strip_rust_non_abi_attrs(header[: m.start()]).replace("pub", "", 1))
     return m.group(1), f"{quals + ' ' if quals else ''}fn{norm(m.group(2) or '')}({_rust_params(params)}){(' ' + rest) if rest else ''}"
 
 
@@ -442,7 +518,8 @@ def java_surface(files: Files) -> dict[str, str]:
                 visible = "public" in words or "protected" in words or (in_interface and "private" not in words)
                 if not visible:
                     continue
-                if "(" in m_h:
+                is_method = "(" in m_h and ("=" not in m_h or m_h.index("(") < m_h.index("="))
+                if is_method:
                     before, after = m_h.split("(", 1)
                     names = before.split()
                     member = names[-1]
@@ -524,33 +601,101 @@ def locate(symbol: str, language: str, files: Files, enclosing_only: bool = Fals
 SURFACES: dict[str, Callable[[Files], dict[str, str]]] = {"go": go_surface, "rust": rust_surface, "java": java_surface}
 
 
+def _go_type_params_compatible(old_tp: str, new_tp: str) -> bool:
+    """True when Go generic constraints stayed the same or widened to `any` (e.g. `T comparable` -> `T any`)."""
+    if old_tp == new_tp:
+        return True
+    if not (old_tp.startswith("[") and old_tp.endswith("]") and new_tp.startswith("[") and new_tp.endswith("]")):
+        return False
+    old_parts = split_top(old_tp[1:-1])
+    new_parts = split_top(new_tp[1:-1])
+    if len(old_parts) != len(new_parts):
+        return False
+    for o, n in zip(old_parts, new_parts):
+        if o == n:
+            continue
+        ob, nb = o.split(None, 1), n.split(None, 1)
+        if len(ob) == 2 and len(nb) == 2 and ob[0] == nb[0] and nb[1].strip() == "any":
+            continue
+        return False
+    return True
+
+
+def _rust_generics_compatible(old_gen: str, new_gen: str) -> bool:
+    """True when inline Rust generic bounds stayed the same or relaxed (`<T:Ord + Send>` -> `<T>`)."""
+    if old_gen == new_gen:
+        return True
+    if not (old_gen.startswith("<") and old_gen.endswith(">") and new_gen.startswith("<") and new_gen.endswith(">")):
+        return False
+    old_params, new_params = split_top(old_gen[1:-1]), split_top(new_gen[1:-1])
+    if len(old_params) != len(new_params):
+        return False
+    for o, n in zip(old_params, new_params):
+        if o == n:
+            continue
+        if o.startswith("const ") or n.startswith("const "):
+            return False  # const generics (e.g. `const N: usize`) must match
+        o_name, _, o_bs = o.partition(":")
+        n_name, _, n_bs = n.partition(":")
+        if o_name.strip() != n_name.strip():
+            return False
+        old_set = {x.strip() for x in o_bs.split("+") if x.strip()}
+        new_set = {x.strip() for x in n_bs.split("+") if x.strip()}
+        if not new_set <= old_set:
+            return False
+    return True
+
+
+def _rust_where_compatible(old_where: str, new_where: str) -> bool:
+    if old_where == new_where:
+        return True
+    if not new_where.strip():
+        return True
+
+    def bounds(where: str) -> dict[str, set[str]]:
+        out: dict[str, set[str]] = {}
+        for clause in split_top(where):
+            ty, _, bs = clause.partition(":")
+            out[ty.strip()] = {x.strip() for x in bs.split("+") if x.strip()}
+        return out
+
+    old, new = bounds(old_where), bounds(new_where)
+    return all(ty in old and bs <= old[ty] for ty, bs in new.items())
+
+
 def compatible(before: str, after: str, language: str) -> bool:
     """A changed item every existing caller still compiles against.
 
-    Go: a function gains a trailing variadic parameter (`f(a)` still calls `f(a, opts...)`).
-    Rust: a function drops trait bounds from its where clause (it accepts more types)."""
+    Go: a function gains a trailing variadic parameter (`f(a)` still calls `f(a, opts...)`),
+        or a generic type constraint relaxes to `any` (`[T comparable]` -> `[T any]`).
+    Rust: a function or type drops trait bounds from inline generics or its where clause."""
     if language == "go":
-        b, a = re.match(r"^(func\S*|method) \((.*?)\)(.*)$", before), re.match(r"^(func\S*|method) \((.*?)\)(.*)$", after)
-        if b and a and b.group(1) == a.group(1) and b.group(3) == a.group(3):
-            old, new = split_top(b.group(2)), split_top(a.group(2))
+        b = re.match(r"^(func|method)(\[.*\])? \((.*?)\)(.*)$", before)
+        a = re.match(r"^(func|method)(\[.*\])? \((.*?)\)(.*)$", after)
+        if b and a and b.group(1) == a.group(1) and b.group(4) == a.group(4):
+            tp_ok = _go_type_params_compatible(b.group(2) or "", a.group(2) or "")
+            if not tp_ok:
+                return False
+            old, new = split_top(b.group(3)), split_top(a.group(3))
+            if old == new:
+                return True
             return len(new) == len(old) + 1 and new[:-1] == old and new[-1].startswith("...") and not any(
                 p.startswith("...") for p in old)
         return False
-    if language == "rust" and " where " in before:
-        b_head, b_where = before.split(" where ", 1)
-        a_head, _, a_where = after.partition(" where ")
-        if b_head != a_head:
+    if language == "rust":
+        b_parts = re.split(r"\bwhere\b", before, maxsplit=1)
+        a_parts = re.split(r"\bwhere\b", after, maxsplit=1)
+        b_head, b_where = b_parts[0].strip(), b_parts[1].strip() if len(b_parts) > 1 else ""
+        a_head, a_where = a_parts[0].strip(), a_parts[1].strip() if len(a_parts) > 1 else ""
+        if not _rust_where_compatible(b_where, a_where):
             return False
-
-        def bounds(where: str) -> dict[str, set[str]]:
-            out: dict[str, set[str]] = {}
-            for clause in split_top(where):
-                ty, _, bs = clause.partition(":")
-                out[ty.strip()] = {x.strip() for x in bs.split("+") if x.strip()}
-            return out
-
-        old, new = bounds(b_where), bounds(a_where)
-        return all(ty in old and bs <= old[ty] for ty, bs in new.items())
+        if b_head == a_head:
+            return True
+        bm = re.match(r"^([^<]+)(<.*?>)(.*)$", b_head)
+        am = re.match(r"^([^<]+)(<.*?>)(.*)$", a_head)
+        if bm and am and bm.group(1) == am.group(1) and bm.group(3) == am.group(3):
+            return _rust_generics_compatible(bm.group(2), am.group(2))
+        return False
     return False
 
 
@@ -559,8 +704,10 @@ def verify(clause: Clause, repo_root: Path, baseline: str | None = None) -> list
     language = params.get("language") or detect_language(repo_root)
     if language not in SURFACES:
         raise SourceApiError(f"unsupported or undetected language {language!r} (go, rust, java)")
-    roots = list(params.get("roots") or DEFAULT_ROOTS[language])
+    roots = list(params.get("roots") or detect_roots(repo_root, language))
     ref = baseline or params.get("baseline", "HEAD")
+    if not _has_changed_files(repo_root, ref, (EXTS[language],)):
+        return []
     surface = SURFACES[language]
     old_files = baseline_files(repo_root, ref, language, roots)
     new_files = working_tree_files(repo_root, language, roots)
