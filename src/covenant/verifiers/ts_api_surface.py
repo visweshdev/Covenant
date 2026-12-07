@@ -23,13 +23,13 @@ from pathlib import Path
 from ..feedback import ViolationReport
 from ..git_archive import extract_git_archive
 from ..ir import Clause
-from .api_surface import diff_surfaces
+from .api_surface import _has_changed_files, diff_surfaces
 
 EXTRACTOR = Path(__file__).with_name("ts_extract.js")
 DEFAULT_ENTRIES = ["src/index.ts", "src/index.tsx", "src/index.mts", "source/index.ts", "index.ts", "lib/index.ts",
-                   "src/main.ts", "index.d.ts"]
+                   "src/main.ts", "index.d.ts", "types/index.d.ts", "typings/index.d.ts"]
 BUILD_DIRS = ("dist", "distribution", "build", "lib", "out", "esm", "cjs", "types")
-SOURCE_DIRS = ("src", "source", "lib", "")
+SOURCE_DIRS = ("src", "source", "lib", "types", "typings", "")
 SOURCE_EXTS = (".ts", ".tsx", ".mts", ".cts", ".d.ts", ".d.mts")
 
 
@@ -96,6 +96,8 @@ def _source_for(repo_root: Path, published: str, pairs: list[tuple[str, str]]) -
         candidates += [f"{d}/{rest}".lstrip("/") for d in SOURCE_DIRS]
         if "/" in rest:  # dist/esm/index.js, dist/src/index.d.ts
             candidates += [f"{d}/{rest.split('/', 1)[1]}".lstrip("/") for d in SOURCE_DIRS]
+    else:
+        candidates += [f"{d}/{stem}" for d in ("types", "typings", "src", "source")]
     candidates.append(stem)
     for cand in candidates:
         for ext in SOURCE_EXTS:
@@ -126,7 +128,7 @@ def detect_entries(repo_root: Path) -> list[str]:
 
 
 def _workspace_entry(repo_root: Path) -> str | None:
-    """In a monorepo, the published package named like the repo (zod's packages/zod)."""
+    """In a monorepo, the published package named like the repo (zod's packages/zod, query's query-core, trpc's @trpc/server)."""
     patterns: list[str] = []
     try:
         ws = json.loads((repo_root / "package.json").read_text(encoding="utf-8")).get("workspaces")
@@ -137,7 +139,7 @@ def _workspace_entry(repo_root: Path) -> str | None:
     if pnpm.is_file():
         patterns += [m.strip().strip("'\"") for m in
                      re.findall(r"^\s*-\s*(.+)$", pnpm.read_text(encoding="utf-8"), re.M)]
-    packages = []
+    packages: list[tuple[str, str, Path]] = []
     for pattern in patterns:
         if pattern.startswith("!"):
             continue
@@ -146,17 +148,29 @@ def _workspace_entry(repo_root: Path) -> str | None:
                 data = json.loads(pkg_json.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if not data.get("private") and data.get("name"):
-                packages.append((data["name"].rsplit("/", 1)[-1].lower(), pkg_json.parent))
-    named = [d for n, d in packages if repo_root.name.lower().endswith(n)]
-    chosen = named[0] if named else packages[0][1] if len(packages) == 1 else None
-    if chosen is None:
-        return None
-    try:
-        inner = detect_entries(chosen)
-    except TsSurfaceError:
-        return None
-    return f"{chosen.relative_to(repo_root).as_posix()}/{inner[0]}"
+            if not data.get("private") and isinstance(data.get("name"), str) and data["name"]:
+                full = data["name"].lower()
+                short = full.rsplit("/", 1)[-1]
+                packages.append((short, full, pkg_json.parent))
+    repo_name = repo_root.name.lower().rsplit("__", 1)[-1]
+    exact = [d for short, _, d in packages if short == repo_name or repo_name.endswith(short)]
+    core = [d for short, _, d in packages if short in (f"{repo_name}-core", "core")]
+    scoped = [
+        (short, d)
+        for short, full, d in packages
+        if full.startswith(f"@{repo_name}/")
+    ]
+    scoped.sort(key=lambda item: (item[0] not in ("core", "server", "client"), item[0]))
+    candidates = exact + core + [d for _, d in scoped]
+    if not candidates and len(packages) == 1:
+        candidates = [packages[0][2]]
+    for chosen in dict.fromkeys(candidates):
+        try:
+            inner = detect_entries(chosen)
+        except TsSurfaceError:
+            continue
+        return f"{chosen.relative_to(repo_root).as_posix()}/{inner[0]}"
+    return None
 
 
 def extract_full(root: Path, entries: list[str], timeout: float = 300) -> tuple[dict[str, str], dict[str, dict]]:
@@ -181,20 +195,112 @@ def extract(root: Path, entries: list[str], timeout: float = 300) -> dict[str, s
     return extract_full(root, entries, timeout)[0]
 
 
+def _ts_split_top(text: str, sep: str) -> list[str]:
+    parts, depth, cur = [], 0, []
+    prev = ""
+    for ch in text:
+        if ch in "([{<":
+            depth += 1
+        elif ch in ")]}" or (ch == ">" and prev != "="):
+            depth = max(0, depth - 1)
+        if ch == sep and depth == 0:
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(ch)
+        prev = ch
+    tail = "".join(cur).strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _strip_outer_parens(text: str) -> str:
+    s = text.strip()
+    while s.startswith("(") and s.endswith(")"):
+        depth = 0
+        matched = True
+        for i, ch in enumerate(s):
+            if ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth == 0 and i < len(s) - 1:
+                    matched = False
+                    break
+        if matched and depth == 0:
+            s = s[1:-1].strip()
+        else:
+            break
+    return s
+
+
+def _ts_param_widened(old: str, new: str) -> bool:
+    """True when every argument accepted by `old` is still accepted by `new`."""
+    o, n = " ".join(old.split()), " ".join(new.split())
+    if o == n:
+        return True
+    old_union = {_strip_outer_parens(x) for x in _ts_split_top(o, "|")}
+    new_union = {_strip_outer_parens(x) for x in _ts_split_top(n, "|")}
+    if old_union <= new_union:
+        return True
+    # T[] -> readonly T[] / ReadonlyArray<T> / Iterable<T>, and readonly T[] -> Iterable<T>.
+    m_arr = re.fullmatch(r"(?:readonly\s+)?(.+)\[\]", o)
+    if m_arr:
+        elem = m_arr.group(1).strip()
+        if n in (f"readonly {elem}[]", f"ReadonlyArray<{elem}>", f"Iterable<{elem}>"):
+            return True
+    return False
+
+
+def _ts_return_narrowed(old: str, new: str) -> bool:
+    """True when every return value of `new` still satisfies `old` (e.g. `R` -> `R & Extra`)."""
+    o, n = _strip_outer_parens(" ".join(old.split())), _strip_outer_parens(" ".join(new.split()))
+    if o == n:
+        return True
+    new_inter = {_strip_outer_parens(x) for x in _ts_split_top(n, "&")}
+    return o in new_inter
+
+
+def _ts_object_type_compatible(before: str, after: str) -> bool:
+    """Exported `type Foo = { ... }` gaining optional properties (or methods on a callable type)."""
+    if not (before.startswith("type {") and before.endswith("}") and after.startswith("type {") and after.endswith("}")):
+        return False
+    old_members = _ts_split_top(before[len("type {"):-1].strip(), ";")
+    new_members = _ts_split_top(after[len("type {"):-1].strip(), ";")
+    if not old_members or not new_members:
+        return False
+    old_set, new_set = set(old_members), set(new_members)
+    if not old_set <= new_set:
+        return False
+    added = [m for m in new_members if m not in old_set]
+    if not added:
+        return True
+    callable_type = any(re.match(r"^(?:<[^>]+>)?\s*\(", m) for m in old_members)
+    for m in added:
+        # An optional property (`readonly foo?: ...` or `foo?: ...`) never breaks callers;
+        # a new method/property on a callable object type (returned by a library) is additive too.
+        is_optional = bool(re.match(r"^(?:readonly\s+)?[\w$]+\?:", m))
+        if not is_optional and not callable_type:
+            return False
+    return True
+
+
 def signatures_compatible(before: dict, after: dict) -> bool:
     """True when every call that type-checked against `before` still type-checks against `after`.
 
-    Parameter names don't matter to TypeScript callers. Existing parameters keep their type
-    and kind (a required one may become optional); new parameters must be optional or a rest
-    parameter; type parameters and the return type are unchanged.
+    Parameter names don't matter to TypeScript callers. Existing parameters keep their kind
+    (required may become optional) and accept at least the same types (`T` -> `T | U`); new
+    parameters must be optional or a rest parameter; type parameters are unchanged and return
+    types may narrow via intersection (`R` -> `R & Extra`).
     """
-    if before.get("typeParams") != after.get("typeParams") or before.get("ret") != after.get("ret"):
+    if before.get("typeParams") != after.get("typeParams") or not _ts_return_narrowed(before.get("ret", ""), after.get("ret", "")):
         return False
     old, new = before.get("params", []), after.get("params", [])
     if len(new) < len(old):
         return False
     for o, n in zip(old, new):
-        if o["type"] != n["type"] or o["rest"] != n["rest"]:
+        if not _ts_param_widened(o["type"], n["type"]) or o["rest"] != n["rest"]:
             return False
         if o["optional"] and not n["optional"]:
             return False
@@ -227,22 +333,26 @@ def materialize(repo_root: Path, ref: str) -> Path:
     return dest
 
 
+_TS_WATCHED = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", "package.json", "tsconfig.json")
+
+
 def verify(clause: Clause, repo_root: Path, baseline: str | None = None) -> list[ViolationReport]:
     params = clause.params
     entries = list(params.get("entries") or detect_entries(repo_root))
     ref = baseline or params.get("baseline", "HEAD")
+    if not _has_changed_files(repo_root, ref, _TS_WATCHED):
+        return []
     after, after_sigs = extract_full(repo_root, entries)
     before, before_sigs = extract_full(materialize(repo_root, ref), entries)
     diff = diff_surfaces(before, after)
     additive_ok = params.get("allow_additive", True)
 
-    def compatible(symbol: str) -> bool:
-        return (
-            additive_ok
-            and symbol in before_sigs
-            and symbol in after_sigs
-            and signatures_compatible(before_sigs[symbol], after_sigs[symbol])
-        )
+    def compatible(symbol: str, old: str, new: str) -> bool:
+        if not additive_ok:
+            return False
+        if symbol in before_sigs and symbol in after_sigs and signatures_compatible(before_sigs[symbol], after_sigs[symbol]):
+            return True
+        return _ts_object_type_compatible(old, new)
 
     def report(symbol: str, old: str | None, new: str | None) -> ViolationReport:
         entry, _, _ = symbol.partition(":")
@@ -252,7 +362,7 @@ def verify(clause: Clause, repo_root: Path, baseline: str | None = None) -> list
     def private(symbol: str) -> bool:  # `_name` and `#name` members are internal by convention
         return symbol.rsplit(":", 1)[-1].rsplit(".", 1)[-1].startswith(("_", "#"))
 
-    reports = [report(s, b, a) for s, (b, a) in diff.changed.items() if not compatible(s) and not private(s)]
+    reports = [report(s, b, a) for s, (b, a) in diff.changed.items() if not compatible(s, b, a) and not private(s)]
     reports += [report(s, b, None) for s, b in diff.removed.items() if not private(s)]
     if not additive_ok:
         reports += [report(s, None, a) for s, a in diff.added.items()]
