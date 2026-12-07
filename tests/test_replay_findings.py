@@ -328,3 +328,238 @@ def test_skip_on_a_new_test_class(repo):
     write(repo, "tests/test_a.py", "import pytest, sys\n\ndef test_old():\n    assert True\n\n"
           "@pytest.mark.skipif(\n    sys.version_info < (3, 15), reason='3.15'\n)\nclass TestLazy:\n    def test_x(self):\n        assert True\n")
     assert dg.test_guard(clause("test_guard"), repo) == []
+
+
+# ----- Batch 2 replay (50 more real repositories) ------------------------------------------
+
+
+# alembic, pyyaml, urllib3, kombu, sqlmodel: package discovery for declared names, lib/, and src-layout.
+def test_python_package_discovery_handles_declared_name_lib_and_src_layout(tmp_path):
+    from covenant.compiler.ground import find_python_packages
+
+    alembic = tmp_path / "alembic"
+    write(alembic, "pyproject.toml", '[project]\nname = "alembic"\n')
+    write(alembic, "alembic/__init__.py", "")
+    assert [(p.root, p.name) for p in find_python_packages(alembic)] == [("", "alembic")]
+
+    pyyaml = tmp_path / "pyyaml"
+    write(pyyaml, "lib/yaml/__init__.py", "")
+    write(pyyaml, "lib/_yaml/__init__.py", "")
+    assert [(p.root, p.name) for p in find_python_packages(pyyaml)] == [("lib", "yaml")]
+
+    urllib3 = tmp_path / "urllib3"
+    write(urllib3, "src/urllib3/__init__.py", "")
+    write(urllib3, "dummyserver/__init__.py", "")
+    assert [(p.root, p.name) for p in find_python_packages(urllib3)] == [("src", "urllib3")]
+
+    kombu = tmp_path / "kombu"
+    write(kombu, "kombu/__init__.py", "")
+    write(kombu, "t/__init__.py", "")
+    write(kombu, "t/unit/test_a.py", "")
+    write(kombu, "docs_src/__init__.py", "")
+    assert [(p.root, p.name) for p in find_python_packages(kombu)] == [("", "kombu")]
+
+
+# dayjs, TanStack/query, trpc: hand-written types/ dir and monorepo core/scoped packages.
+def test_ts_entry_types_dir_and_monorepo_core_and_scoped(tmp_path):
+    dayjs = tmp_path / "dayjs"
+    write(dayjs, "package.json", json.dumps({"name": "dayjs", "types": "index.d.ts", "main": "dayjs.min.js"}))
+    write(dayjs, "types/index.d.ts", "export default function dayjs(): void;\n")
+    assert detect_entries(dayjs) == ["types/index.d.ts"]
+
+    query = tmp_path / "TanStack__query"
+    write(query, "package.json", json.dumps({"private": True}))
+    write(query, "pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n")
+    write(query, "packages/query-core/package.json", json.dumps({"name": "@tanstack/query-core", "exports": {".": "./src/index.ts"}}))
+    write(query, "packages/query-core/src/index.ts", "export const q = 1;\n")
+    write(query, "packages/react-query/package.json", json.dumps({"name": "@tanstack/react-query", "exports": {".": "./src/index.ts"}}))
+    write(query, "packages/react-query/src/index.ts", "export const r = 1;\n")
+    assert detect_entries(query) == ["packages/query-core/src/index.ts"]
+
+    trpc = tmp_path / "trpc__trpc"
+    write(trpc, "package.json", json.dumps({"private": True}))
+    write(trpc, "pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n")
+    write(trpc, "packages/server/package.json", json.dumps({"name": "@trpc/server", "exports": {".": "./src/index.ts"}}))
+    write(trpc, "packages/server/src/index.ts", "export const s = 1;\n")
+    write(trpc, "packages/openapi/package.json", json.dumps({"name": "@trpc/openapi", "exports": {".": "./src/index.ts"}}))
+    write(trpc, "packages/openapi/src/index.ts", "export const o = 1;\n")
+    assert detect_entries(trpc) == ["packages/server/src/index.ts"]
+
+
+# serde, tokio, caffeine: Rust workspace crates and multi-module Java roots.
+def test_source_api_detects_rust_workspace_and_java_multimodule_roots(tmp_path):
+    from covenant.verifiers.source_api import detect_roots
+
+    rust = tmp_path / "serde"
+    write(rust, "Cargo.toml", '[workspace]\nmembers = ["serde", "serde_derive", "test_suite"]\n')
+    write(rust, "serde/src/lib.rs", "pub fn ser() {}\n")
+    write(rust, "serde_derive/src/lib.rs", "pub fn derive() {}\n")
+    write(rust, "test_suite/src/lib.rs", "pub fn t() {}\n")
+    assert detect_roots(rust, "rust") == ["serde/src", "serde_derive/src"]
+
+    java = tmp_path / "caffeine"
+    write(java, "build.gradle.kts", "")
+    write(java, "caffeine/src/main/java/Cache.java", "public interface Cache {}\n")
+    write(java, "jmh/src/main/java/Bench.java", "public class Bench {}\n")
+    assert detect_roots(java, "java") == ["caffeine/src/main/java"]
+
+
+# jsonschema, sqlmodel: typing.* <-> collections.abc.*, typing_extensions.Unpack <-> *Ts, @deprecated.
+def test_python_typing_abc_unpack_and_deprecated_are_equivalent():
+    before = {
+        "pkg/__init__.py": (
+            "import typing\nfrom typing_extensions import Unpack, deprecated\n"
+            "@deprecated('use g')\ndef f(items: typing.Iterable[str], *a: Unpack[tuple[int, ...]]) -> typing.Callable[[int], int]: ...\n"
+        )
+    }
+    after = {
+        "pkg/__init__.py": (
+            "from collections.abc import Callable, Iterable\n"
+            "def f(items: Iterable[str], *a: *tuple[int, ...]) -> Callable[[int], int]: ...\n"
+        )
+    }
+    assert _surface(before)["pkg.f"] == _surface(after)["pkg.f"]
+
+
+# jackson-core: Java field initialized with `new Foo(...)` isn't a method.
+def test_java_field_with_constructor_initializer_is_a_field():
+    from covenant.verifiers.source_api import java_surface
+
+    src = (
+        "package tools.jackson.core.io;\n"
+        "public class ContentReference {\n"
+        "    protected final static ContentReference REDACTED = new ContentReference(false, null);\n"
+        "    public static ContentReference redacted() { return REDACTED; }\n"
+        "}\n"
+    )
+    surface = java_surface({"src/main/java/tools/jackson/core/io/ContentReference.java": src})
+    assert "tools.jackson.core.io.ContentReference.REDACTED" in surface
+    assert surface["tools.jackson.core.io.ContentReference.REDACTED"] == "protected final static ContentReference"
+    assert not any("new" in v for v in surface.values())
+
+
+# chrono: adding #[track_caller] / #[inline] / #[must_use] isn't a breaking Rust API change.
+def test_rust_non_abi_attributes_do_not_change_signature():
+    from covenant.verifiers.source_api import rust_surface
+
+    before = rust_surface({"src/lib.rs": "pub struct T;\nimpl T {\n    #[inline]\n    pub const fn days(n: i64) -> Self { Self }\n}\n"})
+    after = rust_surface({"src/lib.rs": "pub struct T;\nimpl T {\n    #[inline]\n    #[must_use]\n    #[track_caller]\n    pub const fn days(n: i64) -> Self { Self }\n}\n"})
+    assert before == after
+
+
+# rayon: relaxing inline generic bounds on Rust structs/fns (`struct <T: Ord + Send>` -> `struct <T>`).
+def test_rust_inline_generic_bounds_relaxation_is_compatible():
+    from covenant.verifiers.source_api import compatible as src_compatible
+
+    assert src_compatible("struct <'a, K:Ord + Sync, V:Sync>", "struct <'a, K, V>", "rust")
+    assert src_compatible("struct <T:Send, const N:usize>", "struct <T, const N:usize>", "rust")
+    assert src_compatible("fn(self) ->Foo<Self>where Self:Send + Sync", "fn(self) ->Foo<Self>where Self:Send", "rust")
+    assert not src_compatible("struct <T>", "struct <T:Send>", "rust")
+    assert not src_compatible("struct <T:Send, const N:usize>", "struct <T:Send, const N:u32>", "rust")
+
+
+# samber/lo: relaxing a Go generic constraint from comparable to any is compatible.
+def test_go_relaxed_generic_constraint_is_compatible():
+    from covenant.verifiers.source_api import compatible as src_compatible
+
+    assert src_compatible("func[T comparable, I ~func(func(T)bool)] (I, ...int) I",
+                          "func[T any, I ~func(func(T)bool)] (I, ...int) I", "go")
+    assert not src_compatible("func[T any] (T) T", "func[T comparable] (T) T", "go")
+
+
+# p-limit: TS union widening, intersection return narrowing, and additive object type aliases.
+def test_ts_compatible_widening_narrowing_and_object_types():
+    from covenant.verifiers.ts_api_surface import _ts_object_type_compatible, signatures_compatible
+
+    assert signatures_compatible(
+        {"params": [{"type": "number", "optional": False, "rest": False}], "ret": "LimitFunction", "typeParams": []},
+        {"params": [{"type": "number | Options", "optional": False, "rest": False}], "ret": "LimitFunction", "typeParams": []},
+    )
+    assert signatures_compatible(
+        {"params": [{"type": "Input[]", "optional": False, "rest": False}], "ret": "(...a: Args) => Promise<R>", "typeParams": []},
+        {"params": [{"type": "Iterable<Input>", "optional": False, "rest": False}],
+         "ret": "((...a: Args) => Promise<R>) & Pick<LimitFunction, 'clearQueue'>", "typeParams": []},
+    )
+    assert not signatures_compatible(
+        {"params": [{"type": "number | Options", "optional": False, "rest": False}], "ret": "LimitFunction", "typeParams": []},
+        {"params": [{"type": "number", "optional": False, "rest": False}], "ret": "LimitFunction", "typeParams": []},
+    )
+    assert _ts_object_type_compatible(
+        "type { readonly concurrency: number; }",
+        "type { readonly concurrency: number; readonly rejectOnClear?: boolean; }",
+    )
+    assert not _ts_object_type_compatible(
+        "type { readonly concurrency: number; }",
+        "type { readonly concurrency: number; readonly requiredFlag: boolean; }",
+    )
+
+
+# marked, date-fns: console.log in nested package scripts/examples and .agents/ skills aren't debug leftovers.
+def test_monorepo_scripts_examples_and_agent_skills_skipped_by_debug_code(repo):
+    write(repo, "pkgs/core/src/a.ts", "export const a = 1;\n")
+    commit(repo)
+    write(repo, ".agents/skills/review/scripts/check.mjs", "console.log('ok');\n")
+    write(repo, "pkgs/core/examples/basic.js", "console.log('demo');\n")
+    write(repo, "pkgs/core/scripts/build.ts", "console.log('built');\n")
+    write(repo, "pkgs/core/src/a.ts", "export const a = 1;\nconsole.log(a);\n")
+    found = dg.no_debug_code(clause("no_debug_code"), repo)
+    assert [r.evidence["target"] for r in found] == ["pkgs/core/src/a.ts"]
+
+
+# isort, pytest: suppressions inside Python string literals and reformatted within a hunk aren't new.
+def test_suppressions_in_python_strings_and_reformatted_hunks_are_not_new(repo):
+    write(repo, "src/a.py", "from _imp import (  # type: ignore[attr-defined]\n    _fix as f,\n)\n")
+    write(repo, "tests/test_a.py", "def test_old():\n    assert True\n")
+    commit(repo)
+    write(repo, "src/a.py", "from _imp import _fix as f  # type: ignore[attr-defined]\n")
+    write(repo, "tests/test_a.py", 'def test_old():\n    sample = """\nfrom m import x  # type: ignore\n"""\n    assert sample\n')
+    assert dg.no_suppressions(clause("no_suppressions", kinds=["type"]), repo) == []
+
+
+# pytest, anyio: skips inside Python strings and git-shifted skipif on an already-skipped test aren't new skips.
+def test_skip_in_string_literal_and_shifted_existing_skipif(repo):
+    write(
+        repo,
+        "tests/test_a.py",
+        "import pytest\n\n"
+        "def test_one():\n    assert True\n\n"
+        "@pytest.mark.skipif(\n    True, reason='win'\n)\ndef test_already_skipped():\n    assert True\n",
+    )
+    commit(repo)
+    write(
+        repo,
+        "tests/test_a.py",
+        "import pytest\n\n"
+        "def test_one():\n    s = '''\n@pytest.mark.skip('demo')\ndef test_x(): pass\n'''\n    assert s\n\n"
+        "@pytest.mark.skipif(\n    True, reason='new'\n)\ndef test_brand_new():\n    assert True\n\n"
+        "@pytest.mark.skipif(\n    True, reason='win'\n)\ndef test_already_skipped():\n    assert True\n",
+    )
+    assert dg.test_guard(clause("test_guard"), repo) == []
+
+
+# pydantic, sqlmodel: env-var placeholders and local CI test DB URLs aren't leaked secrets.
+def test_secret_scan_ignores_ci_url_placeholders_and_loopback_test_dbs():
+    assert dg.find_secrets('git push "https://x-access-token:${GH_TOKEN}@github.com/org/repo.git"') == []
+    assert dg.find_secrets("database-url: postgresql+psycopg://sqlmodel:sqlmodel@127.0.0.1:15432/sqlmodel_test") == []
+    assert dg.find_secrets("database-url: postgres://admin:Pr0dS3cret99!@db.prod.example.com:5432/app") != []
+
+
+# urllib3, aiohttp, kombu, jsonschema, starlette: test command quoting, env vars, list flags, tox.ini, noxfile.
+def test_test_command_quoting_env_vars_and_markers(tmp_path):
+    write(
+        tmp_path,
+        ".github/workflows/ci.yml",
+        "on:\n  push:\n    paths:\n      - tox.ini\n"
+        "jobs:\n  t:\n    steps:\n"
+        "      - run: uvx nox -s \"$NOX_SESSION\"\n"
+        "      - run: uvx nox --list-sessions --json\n"
+        "      - run: tox -v -e pydocstyle -- -v\n"
+        "      - run: pytest -m 'not slow'\n",
+    )
+    cmds = [c for c, _ in find_test_commands(tmp_path)]
+    assert cmds[0] == "pytest -m 'not slow'"
+    assert not any("NOX_SESSION" in c or "--list-sessions" in c or c == "tox.ini" for c in cmds)
+
+    nox_only = tmp_path / "nox_only"
+    write(nox_only, "noxfile.py", "import nox\n")
+    assert [c for c, _ in find_test_commands(nox_only)] == ["nox"]
