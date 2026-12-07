@@ -43,9 +43,9 @@ coverage depends on the rules you approve and the integration that delivers each
   overwrite another tool's hooks. [Manual Git hook integration](agents.md#git-hooks)
 - **Test events** depend on the integration reporting them. The sandbox agent can read the
   hook token from its settings. Use an independent test job when test provenance matters.
-- **Replay precision:** a historical review of [1,446 commits across 50 repositories](../bench/README.md#replay-on-50-real-repositories)
-  found 72 rule breaks, two false alarms and one unclear case among the 75 flags. The unflagged
-  commits were unreviewed, so replay recall is unknown.
+- **Replay precision:** historical reviews of [2,946 commits across 100 repositories](../bench/README.md#replay-on-50-real-repositories)
+  (two 50-repo batches) found 125 rule breaks, 9 false alarms and 2 unclear cases among 136 flags
+  (93.3% precision on resolved flags). The unflagged commits were unreviewed, so replay recall is unknown.
 
 ## Docker verification
 
@@ -65,7 +65,7 @@ remote services remain outside the smoke test's scope.
 - **Live database proxy:** row-level rollback of SQL as it runs against Postgres or MySQL,
   including queries the app makes on its own. Destructive SQL the agent runs is already refused,
   and SQLite is guarded row by row.
-- **A real-repo CovenantBench with agents:** the replay covers 50 repositories' history, and live
+- **A real-repo CovenantBench with agents:** the replay covers 100 repositories' history, and live
   trials covered 4 with Claude Code; the proposal's 60–200 annotated agent tasks are curation work.
 - **Monorepo-wide API checks:** a monorepo's main package is found, but other packages in it
   need `entries` set by hand.
