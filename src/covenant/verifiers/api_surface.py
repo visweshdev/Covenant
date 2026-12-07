@@ -145,13 +145,44 @@ def _resolve_relative(module: str, is_package: bool, level: int, name: str | Non
     return ".".join(parts + ([name] if name else []))
 
 
-# Decorators that only inform type checkers; adding or removing one changes nothing for callers.
-TYPING_ONLY_DECORATORS = {"override", "final", "type_check_only"}
+# Decorators that only inform type checkers or emit deprecation warnings; adding or removing one changes nothing for callers.
+TYPING_ONLY_DECORATORS = {"override", "final", "type_check_only", "deprecated"}
+
+# typing.* / typing_extensions.* aliases that mean the exact same type as collections.abc.* or builtins.
+_TYPING_ABCS = {
+    "Awaitable", "Coroutine", "AsyncIterable", "AsyncIterator", "AsyncGenerator",
+    "Iterable", "Iterator", "Generator", "Reversible", "Container", "Collection",
+    "Callable", "AbstractSet", "Set", "MutableSet", "Mapping", "MutableMapping",
+    "Sequence", "MutableSequence", "ByteString", "MappingView", "KeysView",
+    "ItemsView", "ValuesView", "Sized", "Hashable", "Buffer",
+}
+_TYPING_BUILTINS = {
+    "List": "list", "Dict": "dict", "Set": "set", "FrozenSet": "frozenset",
+    "Tuple": "tuple", "Type": "type",
+}
+
+
+def _canon_type_path(path: str) -> str:
+    if path.startswith("typing_extensions."):
+        path = "typing." + path[len("typing_extensions."):]
+    if path.startswith("typing."):
+        tail = path[len("typing."):]
+        if tail == "AbstractSet":
+            return "collections.abc.Set"
+        if tail in _TYPING_ABCS:
+            return f"collections.abc.{tail}"
+        if tail in _TYPING_BUILTINS:
+            return _TYPING_BUILTINS[tail]
+    return path
 
 
 def _decorators(node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> str:
-    return "".join(f"@{ast.unparse(d)} " for d in node.decorator_list
-                   if ast.unparse(d).rsplit(".", 1)[-1] not in TYPING_ONLY_DECORATORS)
+    kept = []
+    for d in node.decorator_list:
+        target = d.func if isinstance(d, ast.Call) else d
+        if ast.unparse(target).rsplit(".", 1)[-1] not in TYPING_ONLY_DECORATORS:
+            kept.append(f"@{ast.unparse(d)} ")
+    return "".join(kept)
 
 
 def import_aliases(tree: ast.Module, package: str) -> dict[str, str]:
@@ -175,7 +206,7 @@ def import_aliases(tree: ast.Module, package: str) -> dict[str, str]:
             inside = node.level > 0 or (node.module or "").split(".")[0] == package
             for a in node.names:
                 if a.name != "*":
-                    aliases[a.asname or a.name] = a.name if inside else f"{node.module}.{a.name}"
+                    aliases[a.asname or a.name] = a.name if inside else _canon_type_path(f"{node.module}.{a.name}")
         elif isinstance(node, ast.Import):
             for a in node.names:
                 if a.asname:
@@ -193,6 +224,22 @@ class _Canonical(ast.NodeTransformer):
             return node
         return ast.parse(target, mode="eval").body
 
+    def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
+        node = self.generic_visit(node)  # type: ignore[assignment]
+        dotted = ast.unparse(node)
+        canon = _canon_type_path(dotted)
+        if canon != dotted:
+            return ast.parse(canon, mode="eval").body
+        return node
+
+    def visit_Subscript(self, node: ast.Subscript) -> ast.AST:
+        node = self.generic_visit(node)  # type: ignore[assignment]
+        # PEP 646: typing.Unpack[Ts] / typing_extensions.Unpack[Ts] is identical to *Ts.
+        head = ast.unparse(node.value)
+        if head in ("Unpack", "typing.Unpack", "typing_extensions.Unpack"):
+            return ast.Starred(value=node.slice, ctx=ast.Load())
+        return node
+
     def visit_Constant(self, node: ast.Constant) -> ast.AST:  # "Foo" forward references
         if isinstance(node.value, str) and node.value.isidentifier() and node.value in self.aliases:
             return ast.Constant(self.aliases[node.value])
@@ -200,7 +247,7 @@ class _Canonical(ast.NodeTransformer):
 
 
 def _canon(node: ast.AST | None, aliases: dict[str, str]) -> ast.AST | None:
-    if node is None or not aliases:
+    if node is None:
         return node
     import copy
     return _Canonical(aliases).visit(copy.deepcopy(node))  # parsed trees are cached and shared
@@ -472,12 +519,34 @@ def full_surface(read: Reader, package: str, extra_modules: list[str]) -> dict[s
     return surface
 
 
+def _has_changed_files(repo_root: Path, ref: str, suffixes: tuple[str, ...]) -> bool:
+    """Fast check: did any file with one of `suffixes` change (or appear untracked) since `ref`?
+    Returns True on any git error so callers fall back to full verification."""
+    diff = subprocess.run(
+        ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "diff", "--name-only", ref, "--"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if diff.returncode != 0:
+        return True
+    if any(p.endswith(suffixes) for p in diff.stdout.splitlines()):
+        return True
+    untracked = subprocess.run(
+        ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    if untracked.returncode != 0:
+        return True
+    return any(p.endswith(suffixes) for p in untracked.stdout.splitlines())
+
+
 def verify(clause: Clause, repo_root: Path, baseline: str | None = None) -> list[ViolationReport]:
     params = clause.params
     package = params["package"]
     source_root = params.get("root", "")
     extra = list(params.get("extra_modules", []))
     ref = baseline or params.get("baseline", "HEAD")
+    if not _has_changed_files(repo_root, ref, (".py", ".pyi")):
+        return []
     exported_from = "/".join(p for p in (source_root.strip("/"), f"{package.replace('.', '/')}/__init__.py") if p)
     before = full_surface(_prefixed(git_reader(repo_root, ref), source_root), package, extra)
     after = full_surface(_prefixed(working_tree_reader(repo_root), source_root), package, extra)
