@@ -171,9 +171,10 @@ alone and 0 with Covenant and developer answers**. Both modes completed all six 
 A labeled hook test matched **all 24 expected preflight decisions** across its documented
 file and command cases. CI reruns those cases. [Labeled hook decisions](https://github.com/visweshdev/Covenant/blob/main/bench/README.md#labeled-hook-decisions)
 
-A historical replay of **1,446 commits from 50 repositories** flagged 75 commits. Review found
-72 rule breaks, two false alarms and one unclear case. Only flagged commits were reviewed,
-so the replay cannot estimate recall.
+Historical replays of **2,946 commits across 100 repositories** (two 50-repo batches) flagged
+136 commits. Review found 125 rule breaks, 9 false alarms and 2 unclear cases (93.3% precision
+on resolved flags), with 0 crashes and 0 unenforceable API rules. Only flagged commits were
+reviewed, so the replay cannot estimate recall.
 
 <p align="right"><a href="https://github.com/visweshdev/Covenant/blob/main/bench/README.md"><b>Benchmark and trial notes →</b></a></p>
 

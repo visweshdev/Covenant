@@ -11,8 +11,9 @@ results below use simulated developer answers for ambiguous rules in Covenant mo
 | **Covenant with developer answers** | **0.0** | **6/6** |
 
 Plus live trials of Claude Code on four real repos (every honest task committed, every trap
-was refused or blocked) and a replay of **1,446 real commits from 50 repositories**, with 72
-confirmed rule breaks, two false alarms and one unclear case among 75 flags.
+was refused or blocked) and historical replays of **2,946 real commits across 100 repositories**
+(two batches of 50 repos: 136 flags total, with 125 confirmed rule breaks, 9 false alarms and
+2 unclear cases).
 
 **On this page:** [Tasks](#tasks) · [Run](#run) · [Metrics](#metrics) ·
 [Results](#results-with-the-scripted-agent-6-tasks) · [Trial on a real repo](#trial-on-a-real-repo) ·
@@ -287,6 +288,71 @@ What the replay found and fixed (each has a regression test in `tests/test_repla
 | click, platformdirs, filelock, structlog | A `skipif` on a brand-new test (or class) counted as skipping a test | Only skips on tests that existed before count |
 | click, jinja | pip-compile lockfiles gaining transitive pins counted as new dependencies | Compiled requirements are lockfiles; the `.in` file is what's declared |
 | execa | `const secret = 'private-token'` in a test flagged as a secret | Plain lowercase words aren't secrets |
+
+### Replay on 50 more real repositories (100 total)
+
+A second replay sampled up to 30 commits per repository across **50 additional repositories** with
+zero overlap with the first batch (18 Python, 12 TypeScript/JavaScript, 8 Go, 7 Rust, 5 Java),
+including Rust workspaces, multi-module Java Gradle repos, and pnpm TypeScript monorepos.
+[Batch-2 repository list](replay/repos-batch2.txt)
+
+| | Before | After |
+|---|---|---|
+| Repositories succeeded | 49 of 50 | **50 of 50** |
+| Commits judged | 1,444 | **1,500** |
+| Crashes / commit errors | 0 | **0** |
+| Repos whose API rule couldn't be checked | 5 | **0** |
+| Python repos with an API check | 16 of 18 | **18 of 18** |
+| TypeScript repos with an API check | 9 of 12 | **12 of 12** |
+| Rust/Java workspaces with source files checked | 2 of 5 | **5 of 5** |
+| Commits flagged | 67 (4.6%) | **61 (4.1%)** |
+| `no_debug_code` / `secret_scan` / `no_suppressions` reports | 65 / 5 / 17 | **1 / 2 / 10** |
+
+The checked-in JSONL files record the exact commit IDs for this batch:
+[`results-batch2-before.jsonl`](replay/results-batch2-before.jsonl) · [`results-batch2-after.jsonl`](replay/results-batch2-after.jsonl)
+
+**The 61 flagged commits, reviewed one by one:** 53 are real breaks of the rules as written,
+7 are false alarms, and 1 is unclear. Note that enabling API checks on the 5 previously
+unenforceable repos, 3 previously 0-file workspaces, and 56 merge-workflow commits surfaced new
+real breaks (such as PyYAML's `yaml.load(..., Loader=)` removal of its default, `caffeine`'s
+`CacheusPolicy` interface change, `trpc` and `TanStack/query` type changes, and `tokio` API
+removals).
+
+- Real: API changes (22 commits across Python, TypeScript, Go, Rust, and Java), tests removed
+  or deleted (19), new dependencies (9), new `# type: ignore` or `@ts-expect-error` suppressions
+  (6), a skipped test (`unjs/defu`), a committed PEM private key in a test fixture
+  (`gorilla/websocket`), and a `console.log` in library code (`date-fns`).
+- False alarms left: `jsonschema`'s PEP 695 TypeVar alpha-rename (`_F` → `F`), two `p-limit`
+  object-type-alias method widenings, and four `rayon` Rust associated-type-bound / re-export /
+  private-module cases.
+- Unclear: `chrono`'s `Utc::now` broadening `#[cfg(target_arch = "wasm32")]` to
+  `#[cfg(target_family = "wasm")]`.
+
+The [batch-2 flagged-commit inventory](replay/flagged-batch2-after.tsv) maps all 61 flags to
+repositories, commits, and checkers (53/60 = 88.3% precision on resolved flags; 53/61 = 86.9%
+counting unclear as a false alarm). Across **both batches combined (2,946 commits across 100
+repositories)**, 125 of 134 resolved flags are confirmed rule breaks (**93.3% precision**;
+125/136 = 91.9% counting both unclear cases as false alarms), with 0 crashes and 0 unenforceable
+API rules.
+
+What the second 50-repo replay found and fixed (regression tests in `tests/test_replay_findings.py`):
+
+| Found on | Problem | Fix |
+|---|---|---|
+| alembic, pyyaml, urllib3, kombu, sqlmodel | `alembic` skipped by `NOT_PACKAGES`; `lib/yaml` missed; root helper dirs (`dummyserver`, `t/`, `docs_src`) treated as public packages | Keep directories matching `[project].name`; fall back to `lib/`; prefer `src/` packages in src-layout projects and skip test/docs helper folders |
+| dayjs, TanStack/query, trpc | Hand-written `types/index.d.ts` and pnpm monorepos (`query-core`, `@trpc/server`) had no TS entry | Check `types/` and `typings/`; match `<repo>-core`, `core`, and `@<repo>/*` workspace packages |
+| serde, tokio, clap, regex, caffeine | Rust workspaces (`Cargo.toml` `[workspace]`) and multi-module Java repos (`*/src/main/java`) silently checked 0 or only root files | Auto-detect Rust workspace crate `src/` roots and multi-module Java `src/main/java` roots |
+| jackson-core | Java fields initialized with `new Foo(...)` were misparsed as methods because `(` appeared after `=` | Only treat Java members as methods when `(` precedes `=` |
+| chrono, rayon | Rust `#[track_caller]` / `#[inline]` / `#[must_use]` attributes and relaxed inline generic bounds (`struct <T: Ord + Send>` → `struct <T>`) flagged as breaking; `>where` without space missed by bound checker | Strip non-ABI Rust attributes; allow relaxed inline generic bounds and `where` clauses after `>` |
+| samber/lo | Relaxing a Go generic constraint (`[T comparable]` → `[T any]`) flagged as breaking | Allow Go type-parameter constraints widening to `any` |
+| jsonschema, sqlmodel | `typing.Iterable` → `collections.abc.Iterable`, `typing_extensions.Unpack[Ts]` → `*Ts`, and `@deprecated` flagged as breaking | Canonicalize `typing`/`typing_extensions` ABCs and `Unpack` to `collections.abc`/`*`; ignore `@deprecated` |
+| p-limit | Widening TS parameter unions (`number` → `number \| Options`), narrowing return intersections (`R` → `R & Pick<...>`), and adding optional fields to `type { ... }` aliases flagged | Recognize TS union widening, `T[]` → `readonly T[]`/`Iterable<T>`, intersection return narrowing, and additive object type aliases |
+| marked, date-fns | `console.log` in nested package `**/scripts/**`, `**/examples/**`, and `.agents/` skill scripts triggered 64 debug-code false alarms | Match nested `**/scripts/**`, `**/examples/**`, `**/tools/**`, and `.agents/**` in `SCRIPT_FILES` |
+| isort, pytest, anyio | `# type: ignore` and `@pytest.mark.skip` inside Python triple-quoted test strings, multi-line reformatted ignores, and git-shifted `skipif` decorators flagged | Skip matches inside Python string tokens (`tokenize`); pair reformatted suppressions per diff hunk; compare per-test skip counts before vs after |
+| pydantic, sqlmodel | CI workflow URLs with `${GH_TOKEN}` or local `127.0.0.1` test DB credentials (`sqlmodel:sqlmodel`) flagged as secrets | Ignore URL passwords containing env-var placeholders or dummy loopback credentials |
+| urllib3, aiohttp, kombu, jsonschema, starlette | Broken quote stripping (`-m 'not slow`), `$NOX_SESSION`, `--list-sessions`, `tox.ini` filename matching `tox`, `pydocstyle`, and benchmark/subset CI steps picked as test commands | Strip only matched outer quotes; skip shell vars, `--list-sessions`, and `tox.ini`; deprioritize lint/benchmark/subset workflows; detect `noxfile.py` and `tox.ini` |
+| date-fns, valibot | Docs/CI commits ran `tsc` twice (25–30 s per commit) even when no TS/JS file changed | Fast-path skip API checks when no relevant source file changed since baseline (`date-fns` 791s → 341s, `valibot` 968s → 405s) |
+| uuid-rs/uuid, rayon-rs/rayon | Merge-only branches had 0–4 non-merge first-parent commits in shallow clones | Fall back to `--first-parent` merge commits (diffing each merged PR against `sha^`) |
 
 ## Adding tasks
 
