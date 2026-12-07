@@ -69,6 +69,11 @@ def replay_repo(url: str, work: Path, commits: int = 30, depth: int = 150, instr
         _git(repo, "checkout", "-q", "--force", "--detach", head)
         shas = _git(repo, "rev-list", "--first-parent", "--no-merges", f"--max-count={commits}", head).split()
         shas = [s for s in shas if _git(repo, "rev-parse", "-q", "--verify", f"{s}^", check=False).strip()]
+        if len(shas) < min(commits, 5):
+            # Merge-commit workflows (bors, GitHub merge PRs) have few or no non-merge first-parent commits;
+            # judging each merge commit against its first parent `sha^` checks each merged PR cleanly.
+            shas = _git(repo, "rev-list", "--first-parent", f"--max-count={commits}", head).split()
+            shas = [s for s in shas if _git(repo, "rev-parse", "-q", "--verify", f"{s}^", check=False).strip()]
         if not shas:
             raise RuntimeError("no commits with a parent in the clone")
         base0 = _git(repo, "rev-parse", f"{shas[-1]}^").strip()
