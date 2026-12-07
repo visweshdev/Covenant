@@ -68,16 +68,20 @@ Each checker's settings are listed in [the rules file reference](covenant-yaml.m
 The source checkers recognize several common compatible changes.
 
 - **Python:** a new optional parameter; a parameter type that widens (`A` → `A | None`) or a
-  return type that narrows; a new base class; `ClassVar[...]`, `@override` or `@final`; an
-  import alias of the same type (`date` vs `dt_date`); a submodule that's now loaded lazily.
-- **Go:** `interface{}` ↔ `any`; a new trailing variadic parameter.
-- **Rust:** dropping trait bounds; `#[doc(hidden)]` items aren't API.
-- **TypeScript:** a required parameter that became optional, new optional parameters;
-  `_private` and `#private` members aren't API.
+  return type that narrows; a new base class; `ClassVar[...]`, `@override`, `@final` or
+  `@deprecated`; `typing.*` ↔ `collections.abc.*` and `Unpack[Ts]` ↔ `*Ts`; an import alias of
+  the same type (`date` vs `dt_date`); a submodule that's now loaded lazily.
+- **Go:** `interface{}` ↔ `any`; a new trailing variadic parameter; generic constraints widening
+  to `any`.
+- **Rust:** dropping trait bounds (in `where` clauses or inline generics); non-ABI attributes
+  (`#[inline]`, `#[track_caller]`, `#[must_use]`, `#[deprecated]`); `#[doc(hidden)]` items aren't API.
+- **TypeScript:** a required parameter that became optional, new optional parameters, parameter
+  union widening (`T` → `T | U`), return intersection narrowing (`R` → `R & Extra`), additive
+  optional fields on exported object type aliases; `_private` and `#private` members aren't API.
 
 The checkers look for changes such as removed names, reordered parameters, new required
-parameters and narrower accepted types. They were refined using the historical replay of
-[1,446 real commits from 50 repositories](../bench/README.md#replay-on-50-real-repositories).
+parameters and narrower accepted types. They were refined using historical replays of
+[2,946 real commits across 100 repositories](../bench/README.md#replay-on-50-real-repositories).
 </details>
 
 ## What the compiler understands

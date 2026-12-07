@@ -6,6 +6,26 @@
 
 ## Unreleased
 
+- **Replayed on 50 more real repositories (100 repositories / 2,946 commits total)**
+  ([bench/README.md](bench/README.md#replay-on-50-more-real-repositories-100-total)):
+  hardened grounding and verifiers across 50 new Python, TypeScript, Go, Rust and Java repos
+  (1,500 commits judged, 0 failures, 0 unenforceable API rules):
+  - package/workspace discovery now handles declared names matching `NOT_PACKAGES` (`alembic`),
+    `lib/` layouts (`pyyaml`), `src`-layout filtering, `types/` TS declarations (`dayjs`), pnpm
+    monorepo core/scoped packages (`TanStack/query`, `trpc`), Rust workspaces (`serde`, `tokio`,
+    `clap`, `regex`), and multi-module Java repos (`caffeine`);
+  - fixed Java field initializers with `new Foo(...)` being misparsed as methods;
+  - recognized compatible API changes: Python `typing.*` ↔ `collections.abc.*`, `Unpack[Ts]` ↔
+    `*Ts`, `@deprecated`; Rust non-ABI attributes (`#[inline]`, `#[track_caller]`, `#[must_use]`)
+    and relaxed inline generic bounds; Go relaxed generic constraints (`comparable` → `any`);
+    TypeScript parameter union widening, return intersection narrowing, and additive object type
+    aliases;
+  - fixed false alarms in `no_debug_code` (nested `**/scripts/**`, `**/examples/**`, `.agents/**`),
+    `no_suppressions` (Python string literals and per-hunk reformatted ignores), `test_guard`
+    (skips in Python strings and git-shifted existing `skipif` decorators), `secret_scan`
+    (env-var placeholders and local test DB URLs), and test-command detection;
+  - added fast-path skips when no source files changed since baseline (cutting `date-fns` and
+    `valibot` replay runtimes by >2×) and merge-commit fallback in `covenant bench replay`.
 - Covenant for VS Code 0.1.3 adds a workspace sidebar with live findings, searchable
   rules, task activity, and an in-editor guide. Four starter prompts draft rules
   locally and let you review the YAML before writing it.
