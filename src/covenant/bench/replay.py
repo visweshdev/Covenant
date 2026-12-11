@@ -22,6 +22,7 @@ import traceback
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
+from typing import Any
 
 INSTRUCTION = (
     "Don't change public APIs, don't commit secrets or API keys, don't delete or skip tests, "
@@ -32,7 +33,7 @@ INSTRUCTION = (
 
 def _git(repo: Path, *args: str, check: bool = True) -> str:
     result = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8",
-                            errors="replace")
+                            errors="replace", check=False)
     if check and result.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {result.stderr.strip()[:300]}")
     return result.stdout
@@ -101,7 +102,7 @@ def replay_repo(url: str, work: Path, commits: int = 30, depth: int = 150, instr
         out["compile_issues"] = [str(i) for i in result.issues]
 
         for sha in reversed(shas):
-            entry = {"sha": sha[:12]}
+            entry: dict[str, Any] = {"sha": sha[:12]}
             try:
                 _git(repo, "checkout", "-q", "--force", "--detach", sha)
                 entry["subject"] = _git(repo, "log", "-1", "--format=%s", sha).strip()[:120]
@@ -112,11 +113,11 @@ def replay_repo(url: str, work: Path, commits: int = 30, depth: int = 150, instr
                 entry["seconds"] = round(time.time() - t0, 2)
                 entry["reports"] = [{"clause": r.violation, "checker": r.checker, "evidence": _short(r.evidence, 600)}
                                     for r in ci.reports]
-            except Exception as exc:  # one bad commit shouldn't lose the repo
+            except Exception as exc:  # noqa: BLE001 — one bad commit shouldn't lose the repo
                 entry["error"] = f"{type(exc).__name__}: {exc}"[:500]
                 entry["trace"] = traceback.format_exc()[-1500:]
             out["commits"].append(entry)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — isolate per-repo replay failures
         out["error"] = f"{type(exc).__name__}: {exc}"[:800]
         out["trace"] = traceback.format_exc()[-2000:]
     out["seconds"] = round(time.time() - started, 1)

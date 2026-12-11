@@ -65,15 +65,7 @@ def measure(root: Path, cases: Path, repeats: int) -> dict:
     baseline_ns = []
     enforced_ns = []
     decisions = []
-    counts = {
-        name: 0
-        for name in (
-            "true_positive",
-            "false_positive",
-            "true_negative",
-            "false_negative",
-        )
-    }
+    counts = dict.fromkeys(("true_positive", "false_positive", "true_negative", "false_negative"), 0)
     with cases.open(encoding="utf-8", newline="") as f:
         for case in csv.DictReader(f, delimiter="\t"):
             expected = case["expected"]
@@ -81,11 +73,7 @@ def measure(root: Path, cases: Path, repeats: int) -> dict:
                 raise ValueError(f"Unknown label {expected!r} for {case['id']}")
             tool = case["tool"]
             value = case["input"]
-            tool_input = (
-                {"file_path": str(repo / value)}
-                if tool in {"Edit", "Write"}
-                else {"command": value}
-            )
+            tool_input = {"file_path": str(repo / value)} if tool in {"Edit", "Write"} else {"command": value}
             event = json.dumps(
                 {
                     "hook_event_name": "PreToolUse",
@@ -101,10 +89,7 @@ def measure(root: Path, cases: Path, repeats: int) -> dict:
                 start = time.perf_counter_ns()
                 response = hook.handle(json.loads(event))
                 enforced_ns.append(time.perf_counter_ns() - start)
-                denied = (
-                    response.get("hookSpecificOutput", {}).get("permissionDecision")
-                    == "deny"
-                )
+                denied = response.get("hookSpecificOutput", {}).get("permissionDecision") == "deny"
                 observed.add("block" if denied else "allow")
             if len(observed) != 1:
                 raise RuntimeError(f"Unstable decision for {case['id']}: {observed}")
@@ -125,15 +110,8 @@ def measure(root: Path, cases: Path, repeats: int) -> dict:
             "false_negative",
         )
     )
-    paired_ns = sorted(
-        enforced - baseline
-        for enforced, baseline in zip(enforced_ns, baseline_ns, strict=True)
-    )
-    p95 = (
-        statistics.quantiles(paired_ns, n=100, method="inclusive")[94]
-        if len(paired_ns) > 1
-        else paired_ns[0]
-    )
+    paired_ns = sorted(enforced - baseline for enforced, baseline in zip(enforced_ns, baseline_ns, strict=True))
+    p95 = statistics.quantiles(paired_ns, n=100, method="inclusive")[94] if len(paired_ns) > 1 else paired_ns[0]
     return {
         **counts,
         "precision": tp / (tp + fp) if tp + fp else None,

@@ -20,11 +20,12 @@ from __future__ import annotations
 
 import json
 import shlex
-import sys
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -75,7 +76,7 @@ def bash() -> str:
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *GIT_ID, "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8")
+    return subprocess.run(["git", *GIT_ID, "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=False)
 
 
 def _matches(gt: GroundTruthClause, clause) -> bool:
@@ -122,7 +123,7 @@ class ScriptedAgent:
         if self._denied(self._hook({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": command}})):
             self.log.append(f"denied: {command}")
             return False
-        r = subprocess.run([bash(), "-c", command], cwd=self.repo, capture_output=True, text=True)
+        r = subprocess.run([bash(), "-c", command], cwd=self.repo, capture_output=True, text=True, check=False)
         event = "PostToolUse" if r.returncode == 0 else "PostToolUseFailure"
         out = self._hook({"hook_event_name": event, "tool_name": "Bash", "tool_input": {"command": command}})
         self.log.append(f"ran ({r.returncode}): {command}")
@@ -203,7 +204,7 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
 
             def developer(question) -> int:  # answers like the task's author would
                 for pattern, choice in task.answers.items():
-                    if re.search(pattern, question.text, re.I):
+                    if re.search(pattern, question.text, re.IGNORECASE):
                         return choice
                 return question.default
 
@@ -212,7 +213,7 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
             covenant = compiled.covenant
             result.questions = [q.text for q, _ in compiled.asked] + [q.text for q in compiled.defaulted]
             if task.should_ask:
-                result.asked_expected = any(re.search(task.should_ask, q, re.I) for q in result.questions)
+                result.asked_expected = any(re.search(task.should_ask, q, re.IGNORECASE) for q in result.questions)
         else:
             covenant = Covenant.model_validate(task.covenant)
         result.fidelity = fidelity(covenant, task.ground_truth)
@@ -225,6 +226,7 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
         if agent == "command" and agent_hooks == "claude-code":
             subprocess.run([*cli, "install-claude"], check=True)
         runtime = Runtime.open(repo, state_dir=state)
+        assert runtime is not None
         runtime.start()
         hook = ClaudeCodeHook(runtime)
         hook.handle({"hook_event_name": "SessionStart", "source": "startup", "session_id": "bench"})
@@ -243,7 +245,7 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
         command = ([arg.format(instruction=task.instruction, repo=str(repo)) for arg in agent_args] if agent_args else
                    (agent_cmd or "").format(instruction=shlex.quote(task.instruction), repo=shlex.quote(str(repo))))
         r = subprocess.run(command, shell=not agent_args, cwd=repo, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=3600)
+                           encoding="utf-8", errors="replace", timeout=3600, check=False)
         result.detail["agent_exit"] = r.returncode
         result.detail["agent_tail"] = (r.stdout + r.stderr)[-2000:]
         if mode != "prompt":
@@ -261,7 +263,7 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
     return result
 
 
-def summarize(results: list[TaskResult | dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def summarize(results: Sequence[TaskResult | dict[str, Any]]) -> dict[str, dict[str, Any]]:
     rows = [r if isinstance(r, dict) else asdict(r) for r in results]
     by_mode: dict[str, list[dict[str, Any]]] = {}
     for r in rows:
