@@ -14,6 +14,7 @@ def cli(repo, state, *args):
     return subprocess.run(
         [sys.executable, "-m", "covenant", "--repo", str(repo), "--state-dir", str(state), *args],
         capture_output=True, text=True, env=env,
+        check=False,
     )
 
 
@@ -91,3 +92,14 @@ def test_status_and_compile_json(mylib_repo, tmp_path):
     r = cli(mylib_repo, state, "compile", "Fix the bug, but don't delete user data", "--offline", "--dry-run", "--format", "json")
     out = json.loads(r.stdout)
     assert out["covenant"]["clauses"][0]["checker"] == "effect_monitor" and "covenant:" in out["yaml"]
+
+
+def test_versions_stay_in_sync():
+    import tomllib
+
+    from covenant import __version__
+
+    root = Path(__file__).resolve().parent.parent
+    pyproject = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    ext_pkg = json.loads((root / "vscode-extension" / "package.json").read_text(encoding="utf-8"))["version"]
+    assert __version__ == pyproject == ext_pkg

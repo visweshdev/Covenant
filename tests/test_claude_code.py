@@ -176,6 +176,7 @@ def test_hook_process_end_to_end(mylib_repo, tmp_path):
         r = subprocess.run(
             [sys.executable, "-m", "covenant", "--repo", str(mylib_repo), "--state-dir", str(tmp_path / "s"), "claude-hook"],
             input=json.dumps(payload), capture_output=True, text=True, env=env,
+            check=False,
         )
         assert r.returncode == 0, r.stderr
         return json.loads(r.stdout) if r.stdout.strip() else {}
@@ -229,7 +230,7 @@ def test_hook_command_runs_in_powershell_and_bash(tmp_path):
         shells.append(["powershell.exe", "-NoProfile", "-Command"])
     for shell in shells:
         r = subprocess.run(shell + [handler["command"]], input="{}", capture_output=True, text=True,
-                           env={**os.environ, "PYTHONPATH": str(SRC)})
+                           env={**os.environ, "PYTHONPATH": str(SRC)}, check=False)
         assert r.returncode == 0, (shell[0], r.stderr[-500:])
 
 

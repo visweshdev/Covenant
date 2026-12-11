@@ -12,6 +12,7 @@ def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
         ["git", "-c", "user.name=Covenant Test", "-c", "user.email=test@example.com", "-C", str(repo), *args],
         capture_output=True,
         text=True,
+        check=False,
     )
 
 

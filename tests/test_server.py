@@ -4,11 +4,10 @@ import urllib.error
 import urllib.request
 
 import pytest
+from conftest import git
 
 from covenant import server
 from covenant.runtime import Runtime
-
-from conftest import git
 
 
 @pytest.fixture

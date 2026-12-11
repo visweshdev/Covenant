@@ -5,14 +5,13 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
+from conftest import git
 
 from covenant import alerts, explain, suggest
 from covenant.events import Commit, Edit
 from covenant.integrations.claude_code import ClaudeCodeHook
 from covenant.ir import Clause, ClauseKind, Covenant, Goal
 from covenant.runtime import Runtime
-
-from conftest import git
 
 
 def _rt(repo, clauses):
@@ -30,7 +29,7 @@ NO_FORCE = Clause(id="C2", kind=ClauseKind.EFFECT_PROHIBITION, source_span="neve
 
 
 def _entries(rt):
-    return [json.loads(l) for l in (rt.state_dir / "reports.jsonl").read_text(encoding="utf-8").splitlines()]
+    return [json.loads(line) for line in (rt.state_dir / "reports.jsonl").read_text(encoding="utf-8").splitlines()]
 
 
 def test_explain_a_blocked_commit(mylib_repo):
