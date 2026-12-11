@@ -69,7 +69,7 @@ def _out_to_root(repo_root: Path) -> list[tuple[str, str]]:
     for cfg in sorted(repo_root.glob("tsconfig*.json")):
         try:
             text = cfg.read_text(encoding="utf-8")
-            opts = json.loads("\n".join(l for l in text.splitlines() if not l.strip().startswith("//"))).get("compilerOptions", {})
+            opts = json.loads("\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))).get("compilerOptions", {})
         except (ValueError, OSError):
             continue
         out, root = opts.get("outDir"), opts.get("rootDir")
@@ -138,7 +138,7 @@ def _workspace_entry(repo_root: Path) -> str | None:
     pnpm = repo_root / "pnpm-workspace.yaml"
     if pnpm.is_file():
         patterns += [m.strip().strip("'\"") for m in
-                     re.findall(r"^\s*-\s*(.+)$", pnpm.read_text(encoding="utf-8"), re.M)]
+                     re.findall(r"^\s*-\s*(.+)$", pnpm.read_text(encoding="utf-8"), re.MULTILINE)]
     packages: list[tuple[str, str, Path]] = []
     for pattern in patterns:
         if pattern.startswith("!"):
@@ -184,6 +184,7 @@ def extract_full(root: Path, entries: list[str], timeout: float = 300) -> tuple[
         text=True,
         encoding="utf-8",
         timeout=timeout,
+        check=False,
     )
     if result.returncode != 0:
         raise TsSurfaceError(result.stderr.strip() or f"extractor exited {result.returncode}")
@@ -196,7 +197,9 @@ def extract(root: Path, entries: list[str], timeout: float = 300) -> dict[str, s
 
 
 def _ts_split_top(text: str, sep: str) -> list[str]:
-    parts, depth, cur = [], 0, []
+    parts: list[str] = []
+    depth = 0
+    cur: list[str] = []
     prev = ""
     for ch in text:
         if ch in "([{<":
@@ -315,6 +318,7 @@ def materialize(repo_root: Path, ref: str) -> Path:
     sha = subprocess.run(
         ["git", "-C", str(repo_root), "rev-parse", "--verify", f"{ref}^{{commit}}"],
         capture_output=True, text=True,
+        check=False,
     )
     if sha.returncode != 0:
         raise TsSurfaceError(f"cannot resolve baseline {ref!r}")
@@ -324,7 +328,7 @@ def materialize(repo_root: Path, ref: str) -> Path:
     if (dest / ".complete").exists():
         return dest
     shutil.rmtree(dest, ignore_errors=True)
-    archive = subprocess.run(["git", "-C", str(repo_root), "archive", "--format=tar", sha.stdout.strip()], capture_output=True)
+    archive = subprocess.run(["git", "-C", str(repo_root), "archive", "--format=tar", sha.stdout.strip()], capture_output=True, check=False)
     if archive.returncode != 0:
         raise TsSurfaceError(archive.stderr.decode(errors="replace").strip())
     dest.mkdir(parents=True)

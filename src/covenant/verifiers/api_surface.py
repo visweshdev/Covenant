@@ -66,7 +66,7 @@ def _tree(root: Path, sha: str) -> frozenset[str] | None:
     key = (str(root), sha)
     if key not in _TREES:
         r = subprocess.run(["git", "-C", str(root), "-c", "core.quotepath=false", "ls-tree", "-r", "--name-only", "-z", sha],
-                           capture_output=True)
+                           capture_output=True, check=False)
         if r.returncode != 0:
             return None
         if len(_TREES) > 64:
@@ -77,7 +77,7 @@ def _tree(root: Path, sha: str) -> frozenset[str] | None:
 
 def git_reader(root: Path, ref: str) -> Reader:
     resolved = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q", f"{ref}^{{commit}}"],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, check=False)
     sha = resolved.stdout.strip() if resolved.returncode == 0 else None
     local: dict[str, str | None] = {}
     tree = _tree(root, sha) if sha else None
@@ -96,6 +96,7 @@ def git_reader(root: Path, ref: str) -> Reader:
             capture_output=True,
             text=True,
             encoding="utf-8",
+            check=False,
         )
         if result.returncode == 0:
             if sha:
@@ -107,7 +108,7 @@ def git_reader(root: Path, ref: str) -> Reader:
         # A file git ignores (a generated _version.py, say) is never in a commit; read it from
         # disk so both sides agree, instead of reporting its names as changed. Not cached across
         # checks: the file on disk can change.
-        ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", rel], capture_output=True)
+        ignored = subprocess.run(["git", "-C", str(root), "check-ignore", "-q", rel], capture_output=True, check=False)
         path = root / rel
         local[rel] = path.read_text(encoding="utf-8") if ignored.returncode == 0 and _exact_file(path) else None
         return local[rel]
@@ -246,9 +247,7 @@ class _Canonical(ast.NodeTransformer):
         return node
 
 
-def _canon(node: ast.AST | None, aliases: dict[str, str]) -> ast.AST | None:
-    if node is None:
-        return node
+def _canon(node: ast.AST, aliases: dict[str, str]) -> ast.AST:
     import copy
     return _Canonical(aliases).visit(copy.deepcopy(node))  # parsed trees are cached and shared
 
@@ -265,23 +264,22 @@ def _class_entries(node: ast.ClassDef, qual: str, aliases: dict[str, str] | None
     bases = ", ".join([ast.unparse(_canon(b, aliases)) for b in node.bases] + [ast.unparse(k) for k in node.keywords])
     entries = {qual: f"{_decorators(node)}class {node.name}({bases})"}
     for item in node.body:
-        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            if not item.name.startswith("_") or item.name == "__init__":
-                entries[f"{qual}.{item.name}"] = _function_sig(item, aliases)
-        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
-            if not item.target.id.startswith("_"):
-                default = f" = {ast.unparse(item.value)}" if item.value is not None else ""
-                entries[f"{qual}.{item.target.id}"] = f"{item.target.id}: {ast.unparse(_canon(item.annotation, aliases))}{default}"
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and (not item.name.startswith("_") or item.name == "__init__"):
+            entries[f"{qual}.{item.name}"] = _function_sig(item, aliases)
+        elif isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name) and not item.target.id.startswith("_"):
+            default = f" = {ast.unparse(item.value)}" if item.value is not None else ""
+            entries[f"{qual}.{item.target.id}"] = f"{item.target.id}: {ast.unparse(_canon(item.annotation, aliases))}{default}"
     return entries
 
 
 def _exported_names(tree: ast.Module) -> list[str]:
     for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+            and isinstance(node.value, (ast.List, ast.Tuple))
         ):
-            if isinstance(node.value, (ast.List, ast.Tuple)):
-                return [e.value for e in node.value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
+            return [e.value for e in node.value.elts if isinstance(e, ast.Constant) and isinstance(e.value, str)]
     names: list[str] = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -356,7 +354,7 @@ class ApiDiff:
 
 def _parse_sig(sig: str) -> tuple[str, ast.FunctionDef | ast.AsyncFunctionDef] | None:
     """Split "@deco def f(a, b=1) -> T" into its decorators and a parsed function node."""
-    m = re.match(r"^((?:@\S+\s+)*)((?:async\s+)?def\s.*)$", sig, re.S)
+    m = re.match(r"^((?:@\S+\s+)*)((?:async\s+)?def\s.*)$", sig, re.DOTALL)
     if not m:
         return None
     try:
@@ -373,10 +371,11 @@ def _src(node: ast.AST | None) -> str | None:
 def _members(node: ast.AST) -> set[str]:
     """The types of an annotation: `A | None`, `Optional[A]` and `Union[A, B]` are unions; `"A"` is A."""
     if isinstance(node, ast.Constant) and isinstance(node.value, str):  # a string (forward) annotation
+        raw = node.value
         try:
-            node = ast.parse(node.value, mode="eval").body
+            node = ast.parse(raw, mode="eval").body
         except SyntaxError:
-            return {node.value}
+            return {raw}
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
         return _members(node.left) | _members(node.right)
     if isinstance(node, ast.Subscript):
@@ -400,12 +399,14 @@ def _widened(old: ast.AST | None, new: ast.AST | None) -> bool:
 def _class_compatible(before: str, after: str) -> bool:
     """`class A(Base)` -> `class A(Base, Generic[T])`: new bases are fine, old ones must stay, decorators unchanged."""
     def split(sig: str):
-        m = re.match(r"^((?:@\S+\s+)*)class\s+(\w+)\((.*)\)$", sig, re.S)
+        m = re.match(r"^((?:@\S+\s+)*)class\s+(\w+)\((.*)\)$", sig, re.DOTALL)
         if not m:
             return None
         try:
             call = ast.parse(f"f({m.group(3)})", mode="eval").body
         except SyntaxError:
+            return None
+        if not isinstance(call, ast.Call):
             return None
         return m.group(1), m.group(2), [ast.unparse(b) for b in call.args], {k.arg: ast.unparse(k.value) for k in call.keywords}
 
@@ -481,9 +482,7 @@ def signatures_compatible(before: str, after: str) -> bool:
             return False
     if any(d is None for name, (_, d) in a_kw.items() if name not in b_kw):  # new required keyword
         return False
-    if (ba.vararg and not aa.vararg) or (ba.kwarg and not aa.kwarg):
-        return False
-    return True
+    return not ((ba.vararg and not aa.vararg) or (ba.kwarg and not aa.kwarg))
 
 
 def diff_surfaces(before: dict[str, str], after: dict[str, str]) -> ApiDiff:
@@ -525,6 +524,7 @@ def _has_changed_files(repo_root: Path, ref: str, suffixes: tuple[str, ...]) -> 
     diff = subprocess.run(
         ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "diff", "--name-only", ref, "--"],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=False,
     )
     if diff.returncode != 0:
         return True
@@ -533,6 +533,7 @@ def _has_changed_files(repo_root: Path, ref: str, suffixes: tuple[str, ...]) -> 
     untracked = subprocess.run(
         ["git", "-C", str(repo_root), "-c", "core.quotepath=false", "ls-files", "--others", "--exclude-standard"],
         capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=False,
     )
     if untracked.returncode != 0:
         return True

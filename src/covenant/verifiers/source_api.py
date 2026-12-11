@@ -60,7 +60,7 @@ _SKIP_MODULE_DIRS = ("test", "tests", "bench", "benches", "jmh", "example", "exa
 def _is_non_api_module(name: str) -> bool:
     low = name.lower()
     return low.startswith(".") or any(
-        low == s or low.endswith(f"-{s}") or low.endswith(f"_{s}") or low.startswith(f"{s}-") or low.startswith(f"{s}_")
+        low == s or low.endswith((f"-{s}", f"_{s}")) or low.startswith((f"{s}-", f"{s}_"))
         for s in _SKIP_MODULE_DIRS
     )
 
@@ -128,7 +128,7 @@ def working_tree_files(repo: Path, language: str, roots: list[str]) -> Files:
 
 
 def baseline_files(repo: Path, ref: str, language: str, roots: list[str]) -> Files:
-    archive = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", ref], capture_output=True)
+    archive = subprocess.run(["git", "-C", str(repo), "archive", "--format=tar", ref], capture_output=True, check=False)
     if archive.returncode != 0:
         raise SourceApiError(f"cannot read baseline {ref!r}: {archive.stderr.decode(errors='replace').strip()}")
     out: Files = {}
@@ -180,7 +180,9 @@ def norm(text: str) -> str:
 
 
 def split_top(text: str, sep: str = ",") -> list[str]:
-    parts, depth, cur = [], 0, []
+    parts: list[str] = []
+    depth = 0
+    cur: list[str] = []
     prev = ""
     for ch in text:
         if ch in "([{<":
@@ -200,7 +202,8 @@ def split_top(text: str, sep: str = ",") -> list[str]:
 
 def blocks(src: str) -> list[tuple[str, str | None]]:
     """Split source into top-level (header, body) pairs: header up to `{` or `;`, body inside braces."""
-    items, i, n = [], 0, len(src)
+    items: list[tuple[str, str | None]] = []
+    i, n = 0, len(src)
     start = 0
     paren = 0
     while i < n:
@@ -281,7 +284,8 @@ def go_surface(files: Files) -> dict[str, str]:
 
 def _go_surface(files: Files) -> dict[str, str]:
     out: dict[str, str] = {}
-    exported = lambda name: bool(name) and name[0].isupper()  # noqa: E731
+    def exported(name: str) -> bool:
+        return bool(name) and name[0].isupper()
     for rel, raw in sorted(files.items()):
         src = strip_comments(raw, "go")
         # `interface{}` is `any`; and an empty `{}` inside a signature would read as the start of the body.
@@ -291,18 +295,18 @@ def _go_surface(files: Files) -> dict[str, str]:
         prefix = f"{pkg_dir}:"
         for line_block in re.split(r"\n(?=[^\s})])", src):  # a new top-level declaration starts at column 0
             text = line_block.strip()
-            m = re.match(r"func\s+\((\w+\s+)?\*?(\w+)(?:\[[^\]]*\])?\)\s+(\w+)\s*(?:\[[^\]]*\])?(\(.*)$", text, re.S)
+            m = re.match(r"func\s+\((\w+\s+)?\*?(\w+)(?:\[[^\]]*\])?\)\s+(\w+)\s*(?:\[[^\]]*\])?(\(.*)$", text, re.DOTALL)
             if m:
                 recv, name, rest = m.group(2), m.group(3), m.group(4).split("{", 1)[0]
                 if exported(recv) and exported(name):
                     out[f"{prefix}{recv}.{name}"] = "method " + _go_sig(rest)
                 continue
-            m = re.match(r"func\s+(\w+)\s*(\[[^\]]*\])?(\(.*)$", text, re.S)
+            m = re.match(r"func\s+(\w+)\s*(\[[^\]]*\])?(\(.*)$", text, re.DOTALL)
             if m:
                 if exported(m.group(1)):
                     out[f"{prefix}{m.group(1)}"] = f"func{norm(m.group(2) or '')} " + _go_sig(m.group(3).split("{", 1)[0])
                 continue
-            m = re.match(r"type\s+(\w+)(\[[^\]]*\])?\s+(struct|interface)\s*\{(.*)\}\s*$", text, re.S)
+            m = re.match(r"type\s+(\w+)(\[[^\]]*\])?\s+(struct|interface)\s*\{(.*)\}\s*$", text, re.DOTALL)
             if m:
                 name, kind, body = m.group(1), m.group(3), m.group(4)
                 if not exported(name):
@@ -327,11 +331,11 @@ def _go_surface(files: Files) -> dict[str, str]:
                                 if exported(f):
                                     out[f"{prefix}{name}.{f}"] = norm(fm.group(2))
                 continue
-            m = re.match(r"type\s+(\w+)(\[[^\]]*\])?\s*(=?)\s*(.+)$", text, re.S)
+            m = re.match(r"type\s+(\w+)(\[[^\]]*\])?\s*(=?)\s*(.+)$", text, re.DOTALL)
             if m and exported(m.group(1)) and not text.startswith("type ("):
                 out[f"{prefix}{m.group(1)}"] = f"type{norm(m.group(2) or '')} {'= ' if m.group(3) else ''}{norm(m.group(4))}"
                 continue
-            m = re.match(r"(const|var|type)\s*\((.*)\)\s*$", text, re.S)
+            m = re.match(r"(const|var|type)\s*\((.*)\)\s*$", text, re.DOTALL)
             if m:
                 kind = m.group(1)
                 for entry in m.group(2).split("\n"):
@@ -341,7 +345,7 @@ def _go_surface(files: Files) -> dict[str, str]:
                         detail = em.group(2).split("=", 1)[0].strip() if kind != "type" else em.group(2)
                         out[f"{prefix}{em.group(1)}"] = f"{kind} {norm(detail)}".strip()
                 continue
-            m = re.match(r"(const|var)\s+(\w+)\b\s*(.*)$", text, re.S)
+            m = re.match(r"(const|var)\s+(\w+)\b\s*(.*)$", text, re.DOTALL)
             if m and exported(m.group(2)):
                 out[f"{prefix}{m.group(2)}"] = f"{m.group(1)} {norm(m.group(3).split('=', 1)[0])}".strip()
     return out
@@ -389,7 +393,7 @@ def _strip_rust_non_abi_attrs(text: str) -> str:
 
 
 def _rust_fn(header: str) -> tuple[str, str] | None:
-    m = re.search(r"\bfn\s+(\w+)\s*(<.*?>)?\s*\(", header, re.S)
+    m = re.search(r"\bfn\s+(\w+)\s*(<.*?>)?\s*\(", header, re.DOTALL)
     if not m:
         return None
     params, end = _paren_group(header, m.end() - 1)
@@ -420,7 +424,7 @@ def rust_surface(files: Files) -> dict[str, str]:
         for header, body in blocks(strip_comments(raw, "rust")):
             h = re.sub(r"^(?:#\[[^\]]*\]\s*)+", "", header)
             if h.startswith("impl"):
-                m = re.match(r"impl\s*(<.*?>)?\s*(?:([\w:<>, ]+?)\s+for\s+)?([\w:]+)", h, re.S)
+                m = re.match(r"impl\s*(<.*?>)?\s*(?:([\w:<>, ]+?)\s+for\s+)?([\w:]+)", h, re.DOTALL)
                 if not m or m.group(2) or body is None:
                     continue  # trait impls follow the trait; skip
                 target = m.group(3).split("::")[-1]
@@ -436,7 +440,7 @@ def rust_surface(files: Files) -> dict[str, str]:
             if fn and re.match(r"^(?:#\[[^\]]*\]\s*)*pub\s+(?:const\s+|async\s+|unsafe\s+|extern\s+\S+\s+)*fn\b", h):
                 out[f"{module}::{fn[0]}"] = fn[1]
                 continue
-            m = re.match(r"pub\s+(struct|enum|trait|union)\s+(\w+)\s*(.*)$", h, re.S)
+            m = re.match(r"pub\s+(struct|enum|trait|union)\s+(\w+)\s*(.*)$", h, re.DOTALL)
             if m:
                 kind, name, rest = m.groups()
                 key = f"{module}::{name}"
@@ -445,12 +449,12 @@ def rust_surface(files: Files) -> dict[str, str]:
                     continue
                 if kind in ("struct", "union"):
                     for field in split_top(body):
-                        fm = re.match(r"pub\s+(?!\()(\w+)\s*:\s*(.+)$", field.strip(), re.S)
+                        fm = re.match(r"pub\s+(?!\()(\w+)\s*:\s*(.+)$", field.strip(), re.DOTALL)
                         if fm:
                             out[f"{key}::{fm.group(1)}"] = norm(fm.group(2))
                 elif kind == "enum":
                     for variant in split_top(body):
-                        vm = re.match(r"(?:#\[[^\]]*\]\s*)*(\w+)\s*(.*)$", variant.strip(), re.S)
+                        vm = re.match(r"(?:#\[[^\]]*\]\s*)*(\w+)\s*(.*)$", variant.strip(), re.DOTALL)
                         if vm:
                             out[f"{key}::{vm.group(1)}"] = norm(vm.group(2)) or "variant"
                 elif kind == "trait":
@@ -459,12 +463,12 @@ def rust_surface(files: Files) -> dict[str, str]:
                         if fn:
                             out[f"{key}::{fn[0]}"] = fn[1]
                 continue
-            m = re.match(r"pub\s+(const|static|type)\s+(?:mut\s+)?(\w+)\s*(.*)$", h, re.S)
+            m = re.match(r"pub\s+(const|static|type)\s+(?:mut\s+)?(\w+)\s*(.*)$", h, re.DOTALL)
             if m:
                 detail = m.group(3).split("=", 1)[0] if m.group(1) != "type" else m.group(3)
                 out[f"{module}::{m.group(2)}"] = f"{m.group(1)} {norm(detail)}".strip()
                 continue
-            m = re.match(r"pub\s+(?:use)\s+(.+)$", h, re.S)
+            m = re.match(r"pub\s+(?:use)\s+(.+)$", h, re.DOTALL)
             if m:
                 out[f"{module}::<use {norm(m.group(1))}>"] = "re-export"
     return out
@@ -487,7 +491,7 @@ def _java_params(params: str) -> str:
 
 def java_surface(files: Files) -> dict[str, str]:
     out: dict[str, str] = {}
-    for rel, raw in sorted(files.items()):
+    for _rel, raw in sorted(files.items()):
         src = strip_comments(raw, "java")
         pm = re.search(r"\bpackage\s+([\w.]+)\s*;", src)
         package = pm.group(1) if pm else ""
@@ -568,7 +572,7 @@ def _candidate_files(files: Files, symbol: str, language: str, scope: str) -> li
         )
         return ranked
     classes = [c for c in scope.split(".") if c[:1].isupper()]
-    return [f for f in files if classes and f.endswith(f"/{classes[0]}.java") or f == f"{classes[0] if classes else ''}.java"] or list(files)
+    return [f for f in files if (classes and f.endswith(f"/{classes[0]}.java")) or f == f"{classes[0] if classes else ''}.java"] or list(files)
 
 
 def _definition_patterns(name: str, language: str) -> list[re.Pattern[str]]:
