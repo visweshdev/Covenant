@@ -26,9 +26,7 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
     python = scripts / f"python{suffix}"
     cli = scripts / f"covenant{suffix}"
     repo = root / "scratch repo"
-    shutil.copytree(
-        EXAMPLE, repo, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache")
-    )
+    shutil.copytree(EXAMPLE, repo, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
 
     def run(*args: str | Path, expected: int = 0) -> str:
         result = subprocess.run(
@@ -39,12 +37,11 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
             text=True,
             encoding="utf-8",
             timeout=360,
+            check=False,
         )
         output = result.stdout + result.stderr
         if result.returncode != expected:
-            raise RuntimeError(
-                f"{args} exited {result.returncode}, expected {expected}\n{output}"
-            )
+            raise RuntimeError(f"{args} exited {result.returncode}, expected {expected}\n{output}")
         return output
 
     def git(*args: str, expected: int = 0) -> str:
@@ -59,9 +56,7 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
         )
 
     rules = repo / "covenant.yaml"
-    rules.write_text(
-        rules.read_text(encoding="utf-8").split("    - id: C2", 1)[0], encoding="utf-8"
-    )
+    rules.write_text(rules.read_text(encoding="utf-8").split("    - id: C2", 1)[0], encoding="utf-8")
     git("init", "-q")
     git("add", ".")
     git("commit", "-qm", "baseline")
@@ -133,9 +128,7 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
     custom.write_bytes(shared_hook)
     run(cli, "init", "--no-git")
     assert custom.read_bytes() == shared_hook
-    assert "existing-hook" in git(
-        "commit", "--allow-empty", "-qm", "with a shared hook"
-    )
+    assert "existing-hook" in git("commit", "--allow-empty", "-qm", "with a shared hook")
     custom.write_bytes(original_hook)
     settings.unlink()
     run(python, "-m", "pip", "uninstall", "-y", "covenant-agents")
@@ -149,9 +142,7 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "package", help="PyPI requirement or path to a locally built wheel"
-    )
+    parser.add_argument("package", help="PyPI requirement or path to a locally built wheel")
     parser.add_argument(
         "--upgrade-from",
         help="Install this PyPI wheel before upgrading with hooks in place",

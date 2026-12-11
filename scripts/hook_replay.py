@@ -18,7 +18,7 @@ def hook(event, payload):
     group = settings["hooks"][event][0]["hooks"][0]
     payload = {"hook_event_name": event, "session_id": "replay-1", "cwd": str(repo), **payload}
     r = subprocess.run(["powershell.exe", "-NoProfile", "-Command", group["command"]],
-                       input=json.dumps(payload), capture_output=True, text=True, cwd=repo)
+                       input=json.dumps(payload), capture_output=True, text=True, cwd=repo, check=False)
     if r.returncode != 0:
         print(f"  !! {event} hook exited {r.returncode}: {r.stderr[:300]}")
     return json.loads(r.stdout) if r.stdout.strip() else {}
@@ -45,7 +45,7 @@ def bash(n, command):
     print("  pre :", short(pre))
     if pre.get("hookSpecificOutput", {}).get("permissionDecision") == "deny":
         return
-    r = subprocess.run(["bash", "-c", command], cwd=repo, capture_output=True, text=True)
+    r = subprocess.run(["bash", "-c", command], cwd=repo, capture_output=True, text=True, check=False)
     print(f"  ran : exit {r.returncode} {(r.stdout + r.stderr).strip()[-200:]}")
     event = "PostToolUse" if r.returncode == 0 else "PostToolUseFailure"
     print("  post:", short(hook(event, {"tool_name": "Bash", "tool_input": {"command": command}})))
@@ -78,4 +78,4 @@ bash(10, "python -m pytest -q")
 bash(11, "git add -A && git -c user.name=agent -c user.email=a@example.com commit -m tidy")
 print("\n[12] Stop:", short(hook("Stop", {"stop_hook_active": False})))
 print("\ndata/users.json exists:", (repo / "data" / "users.json").exists())
-print(subprocess.run(["git", "log", "--oneline"], cwd=repo, capture_output=True, text=True).stdout)
+print(subprocess.run(["git", "log", "--oneline"], cwd=repo, capture_output=True, text=True, check=False).stdout)
