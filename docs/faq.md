@@ -60,9 +60,10 @@ describe the separate measurements and what they include.
 <details>
 <summary><b>Can I use it in a monorepo?</b></summary>
 
-Yes. Rules, hooks and CI work on the whole repository. The TypeScript API check finds the
-package named like the repo; for others, set `entries` on the rule. The Python check takes
-`package` and `root`.
+Yes. Rules, hooks and CI work on the whole repository. Rust workspaces and multi-module Java
+projects are detected automatically. The TypeScript API check finds the main or core package
+(including pnpm `<repo>-core` and `@<repo>/*` layouts); for additional packages, set `entries`
+on the rule. The Python check takes `package` and `root` (and checks `src/`, repo root, and `lib/`).
 </details>
 
 <details>
@@ -84,7 +85,7 @@ rather not commit the Claude Code hook settings.
 | TypeScript API check fails: typescript not found | Install the project's dependencies, or point `COVENANT_TYPESCRIPT` at any `typescript` package |
 | An `INTEGRITY` problem after editing `covenant.yaml` | Expected: run `covenant start` to approve the new rules |
 | I already use Git hooks | Use `covenant init --no-git`, then call `covenant hook pre-commit` and `covenant hook pre-push` from your hooks in Git's default directory. See [Git hooks](agents.md#git-hooks) for `core.hooksPath` behavior. |
-| VS Code says Covenant isn't installed | Set `covenant.pythonPath` to the interpreter that can run `python -m covenant --version`. [Extension setup](../vscode-extension/README.md#requirements) |
+| VS Code says Covenant isn't installed | Set `covenant.pythonPath` to the interpreter that can run `python -m covenant --version`. [Extension setup](../vscode-extension/README.md#get-started) |
 | `compile` warns about `ANTHROPIC_BASE_URL` | Another tool exported it; set `COVENANT_ANTHROPIC_BASE_URL=https://api.anthropic.com` |
 | Hooks feel slow | Make sure fast hooks are on (the default); `COVENANT_NO_DAEMON` should be unset |
 | The dashboard shows nothing | Covenant shows repos it has enforced on this machine; run `covenant init` in one first |

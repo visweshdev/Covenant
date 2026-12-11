@@ -61,8 +61,10 @@ python -m pytest -q
 ## Before opening a pull request
 
 - [ ] Cover behavior changes with tests using the relevant files, Git history or event fixtures.
-- [ ] Run the Python suite. For editor changes, also run the extension unit suite and the
-      [VS Code integration suite](vscode-extension/README.md#build).
+- [ ] Run the quality checks (`ruff check src tests scripts bench/measure_enforcement.py`,
+      `mypy src scripts bench/measure_enforcement.py`, and `python bench/measure_enforcement.py --check`)
+      and the Python test suite. For editor changes, also run the extension unit suite (`npm test`)
+      and the [VS Code integration suite](vscode-extension/README.md#build).
 - [ ] For sandbox changes, run the [Docker Compose smoke test](docs/safety.md#docker-verification).
 - [ ] If you changed enforcement, run the benchmark and make sure no mode got worse:
       `covenant bench run --mode prompt --mode covenant --mode groundtruth`.
@@ -94,12 +96,13 @@ wheel by its full filename.
 ```bash
 python -m pip install build
 python -m build --wheel
-python scripts/verify_distribution.py covenant-agents==0.1.2 --upgrade-from covenant-agents==0.1.1 --candidate dist/covenant_agents-0.1.2-py3-none-any.whl
+python scripts/verify_distribution.py covenant-agents==0.1.2 --upgrade-from covenant-agents==0.1.1 --candidate dist/covenant_agents-0.1.3-py3-none-any.whl
 ```
 
 Replace the candidate filename after a version bump.
 
-Push a `v<version>` tag that matches `pyproject.toml`. The
+Push a `v<version>` tag that matches `pyproject.toml`, `src/covenant/__init__.py` and
+`vscode-extension/package.json`. The
 [release workflow](.github/workflows/release.yml) publishes through PyPI Trusted Publishing
 in the `pypi` environment, publishes to the Marketplace when `VSCE_PAT` is set, and attaches
 the wheel, source distribution and `.vsix` to the GitHub release.

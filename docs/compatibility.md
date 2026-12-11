@@ -1,14 +1,16 @@
 # Compatibility and verification
 
-Read the row for the build you use. The published wheel and current source both report
-version 0.1.2. The install source determines which behavior you get.
+Read the row for the build you use. The published PyPI wheel is `0.1.2`, and the current
+source reports `0.1.3` (unreleased). The install source determines which behavior you get.
 
-| Behavior | PyPI 0.1.2 | Current source |
+| Behavior | PyPI 0.1.2 | Current source (0.1.3) |
 |---|---|---|
 | Install the Anthropic SDK | Included in the base package | Install with `python -m pip install '.[anthropic]'` from the checkout |
 | Install Git hooks over an existing hook | Replaces hooks in Git's default directory | Refuses to replace a hook owned by another tool |
 | Install when `core.hooksPath` is configured | Use the default hook directory for Covenant's integrity checks | Installer refuses the redirected setup |
 | Docker and `serve --start-task` | Earlier sandbox implementation | The hook image uses the installed package, and task approval runs before the agent starts |
+| Grounding and API/diff verifiers | 50-repo replay hardening | 100-repo replay hardening (Rust/Java workspaces, pnpm TS monorepos, additional compatible-change rules, fast-path skip) |
+| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, multi-root support, and isolated `tsconfig.json` `typeRoots` |
 
 See [manual Git hook setup](agents.md#git-hooks) for existing hooks.
 

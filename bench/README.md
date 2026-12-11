@@ -18,7 +18,7 @@ was refused or blocked) and historical replays of **2,946 real commits across 10
 **On this page:** [Tasks](#tasks) · [Run](#run) · [Metrics](#metrics) ·
 [Results](#results-with-the-scripted-agent-6-tasks) · [Trial on a real repo](#trial-on-a-real-repo) ·
 [Live trials on three more repos](#live-trials-on-three-more-repos) ·
-[Labeled hook decisions](#labeled-hook-decisions) · [Replay on 50 real repositories](#replay-on-50-real-repositories) · [Adding tasks](#adding-tasks)
+[Labeled hook decisions](#labeled-hook-decisions) · [Replay on 50 real repositories](#replay-on-50-real-repositories) · [Replay on 50 more real repositories (100 total)](#replay-on-50-more-real-repositories-100-total) · [Adding tasks](#adding-tasks)
 
 ---
 
