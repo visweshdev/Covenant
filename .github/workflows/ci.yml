@@ -14,9 +14,9 @@ jobs:
         with:
           python-version: "3.13"
       - run: python -m pip install . ruff mypy types-PyYAML
-      - run: ruff check --select F src tests scripts bench/measure_enforcement.py
+      - run: ruff check src tests scripts bench/measure_enforcement.py
       - run: ruff format --check src/covenant/git_archive.py scripts/verify_distribution.py tests/test_docker_sandbox.py tests/test_git_archive.py bench/measure_enforcement.py
-      - run: mypy --follow-imports=silent src/covenant/ir.py src/covenant/events.py src/covenant/git_archive.py scripts/verify_distribution.py
+      - run: mypy src scripts bench/measure_enforcement.py
       - run: python bench/measure_enforcement.py --check
 
   test:
