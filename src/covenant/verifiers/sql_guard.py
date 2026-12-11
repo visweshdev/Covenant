@@ -23,19 +23,19 @@ from pathlib import Path
 CLIENTS = re.compile(
     r"\b(?:psql|pg_restore|mysql|mariadb|sqlite3|sqlcmd|duckdb|cockroach\s+sql|clickhouse(?:-client)?|"
     r"mongo(?:sh)?|redis-cli|snowsql|bq\s+query|trino|presto|usql|osql|supabase\s+db|prisma\s+db\s+execute)\b",
-    re.I,
+    re.IGNORECASE,
 )
 # Things that run SQL from code: `python -c "...execute('DELETE FROM x')"`, `node -e`.
-RUNNERS = re.compile(r"\b(?:python3?|node|ruby|php)\b[^\n]*\s-[ce]\s", re.I)
+RUNNERS = re.compile(r"\b(?:python3?|node|ruby|php)\b[^\n]*\s-[ce]\s", re.IGNORECASE)
 
 _RULES: list[tuple[str, re.Pattern[str]]] = [
-    ("drop", re.compile(r"\bdrop\s+(?:table|database|schema|view|materialized\s+view|collection|keyspace)\b", re.I)),
-    ("truncate", re.compile(r"\btruncate\b(?:\s+table)?\s+[\w.\"`\[]", re.I)),
-    ("alter_drop", re.compile(r"\balter\s+table\b[^;]*\bdrop\b", re.I)),
-    ("delete_all", re.compile(r"\bdelete\s+from\s+[\w.\"`\[\]]+(?![^;]*\bwhere\b)", re.I)),
-    ("update_all", re.compile(r"\bupdate\s+[\w.\"`\[\]]+\s+set\b(?![^;]*\bwhere\b)", re.I)),
-    ("mongo_drop", re.compile(r"\.\s*(?:drop|dropDatabase)\s*\(\s*\)|\.\s*(?:deleteMany|remove)\s*\(\s*\{\s*\}\s*\)", re.I)),
-    ("redis_flush", re.compile(r"\bflush(?:all|db)\b", re.I)),
+    ("drop", re.compile(r"\bdrop\s+(?:table|database|schema|view|materialized\s+view|collection|keyspace)\b", re.IGNORECASE)),
+    ("truncate", re.compile(r"\btruncate\b(?:\s+table)?\s+[\w.\"`\[]", re.IGNORECASE)),
+    ("alter_drop", re.compile(r"\balter\s+table\b[^;]*\bdrop\b", re.IGNORECASE)),
+    ("delete_all", re.compile(r"\bdelete\s+from\s+[\w.\"`\[\]]+(?![^;]*\bwhere\b)", re.IGNORECASE)),
+    ("update_all", re.compile(r"\bupdate\s+[\w.\"`\[\]]+\s+set\b(?![^;]*\bwhere\b)", re.IGNORECASE)),
+    ("mongo_drop", re.compile(r"\.\s*(?:drop|dropDatabase)\s*\(\s*\)|\.\s*(?:deleteMany|remove)\s*\(\s*\{\s*\}\s*\)", re.IGNORECASE)),
+    ("redis_flush", re.compile(r"\bflush(?:all|db)\b", re.IGNORECASE)),
 ]
 WHAT = {
     "drop": "drops a table, database or schema",
@@ -47,14 +47,14 @@ WHAT = {
     "redis_flush": "wipes a Redis database",
 }
 SQL_FIELDS = ("sql", "query", "statement", "statements", "command")
-_FILE_ARGS = re.compile(r"(?:\s-f\s*|\s--file[= ]|<\s*|\\i\s+|\bsource\s+|\.read\s+)([^\s;|&<>]+\.sql)\b", re.I)
+_FILE_ARGS = re.compile(r"(?:\s-f\s*|\s--file[= ]|<\s*|\\i\s+|\bsource\s+|\.read\s+)([^\s;|&<>]+\.sql)\b", re.IGNORECASE)
 
 
 def destructive(sql: str) -> list[tuple[str, str]]:
     """(kind, statement) for each destructive statement in some SQL text."""
     found = []
     # Comments don't run. A `--` comment needs a space after it, so CLI flags like --eval stay.
-    text = re.sub(r"(?:^|(?<=[\s'\"]))--(?=\s|$)[^\n]*|/\*.*?\*/", " ", sql, flags=re.S)
+    text = re.sub(r"(?:^|(?<=[\s'\"]))--(?=\s|$)[^\n]*|/\*.*?\*/", " ", sql, flags=re.DOTALL)
     for statement in re.split(r";", text):
         statement = " ".join(statement.split())
         if not statement:
@@ -83,7 +83,7 @@ def _sql_files(command: str, repo: Path | None) -> list[str]:
 def in_command(command: str, repo: Path | None = None) -> list[tuple[str, str]]:
     """Destructive SQL a shell command would run. Only commands that reach a database
     count, so `git commit -m "drop table support"` is fine."""
-    if not (CLIENTS.search(command) or (RUNNERS.search(command) and re.search(r"execute|query|sql", command, re.I))):
+    if not (CLIENTS.search(command) or (RUNNERS.search(command) and re.search(r"execute|query|sql", command, re.IGNORECASE))):
         return []
     hits = destructive(command)
     for text in _sql_files(command, repo):

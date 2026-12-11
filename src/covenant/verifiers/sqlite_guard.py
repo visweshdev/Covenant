@@ -104,7 +104,7 @@ def _tables(conn: sqlite3.Connection, schema: str) -> dict[str, str]:
     rows = conn.execute(
         f"SELECT name, sql FROM {schema}.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
     ).fetchall()
-    return {name: sql for name, sql in rows}
+    return dict(rows)
 
 
 def _columns(conn: sqlite3.Connection, schema: str, table: str) -> list[tuple[str, str, int]]:

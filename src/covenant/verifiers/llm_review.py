@@ -62,7 +62,7 @@ SYSTEM = (
 def diff_text(repo: Path, base: str) -> str:
     """A unified diff of the change, new files included, cut to MAX_DIFF characters."""
     parts = [subprocess.run(["git", "-C", str(repo), "diff", base, "--"], capture_output=True, text=True,
-                            encoding="utf-8", errors="replace").stdout]
+                            encoding="utf-8", errors="replace", check=False).stdout]
     for c in changes(repo, base):
         if c.status == "A":
             text = c.new_text()
@@ -73,7 +73,7 @@ def diff_text(repo: Path, base: str) -> str:
 
 
 def _tracked(repo: Path, path: str) -> bool:
-    return subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", path], capture_output=True).returncode == 0
+    return subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", path], capture_output=True, check=False).returncode == 0
 
 
 def ask_claude(system: str, user: str, schema: dict[str, Any], runner: Any = None) -> dict[str, Any]:
@@ -123,7 +123,7 @@ def review(clauses: list[Clause], repo: Path, baselines: dict[str, str], state_d
         user = "Rules:\n" + "\n".join(f"- {cid}: {text}" for cid, text in rules.items()) + f"\n\nThe change:\n```diff\n{diff}\n```"
         try:
             answer = ask_claude(SYSTEM, user, SCHEMA, runner)
-        except Exception as exc:  # advisory: say it couldn't run, don't block
+        except Exception as exc:  # noqa: BLE001 — advisory: say it couldn't run, don't block
             return [ViolationReport.for_clause(c, {"error": f"review didn't run: {exc}"[:300], "advisory": True},
                                                hints=["The review is advisory; check this rule yourself"]) for c in clauses]
         cache = {key: answer}  # only the latest change matters

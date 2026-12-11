@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..feedback import ViolationReport
@@ -39,7 +39,7 @@ UNKNOWN = (10.0, 50.0, 0.25)  # an unknown model is priced high, so the budget e
 
 def price(model: str) -> tuple[float, float, float]:
     for pattern, p in PRICES:
-        if re.search(pattern, model or "", re.I):
+        if re.search(pattern, model or "", re.IGNORECASE):
             return p
     return UNKNOWN
 
@@ -85,7 +85,7 @@ def minutes_since(started_at: str | None, now: datetime | None = None) -> float:
         start = datetime.fromisoformat(started_at)
     except ValueError:
         return 0.0
-    return ((now or datetime.now(timezone.utc)) - start).total_seconds() / 60
+    return ((now or datetime.now(UTC)) - start).total_seconds() / 60
 
 
 def check(clause: Clause, started_at: str | None, actions: int, transcript: str | None = None,
