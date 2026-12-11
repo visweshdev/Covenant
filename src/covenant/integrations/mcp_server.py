@@ -156,12 +156,12 @@ class CovenantMcpServer:
                     text, is_error = self.call_tool(params.get("name", ""), params.get("arguments") or {})
                 except KeyError:
                     return _error(msg_id, -32602, f"unknown tool {params.get('name')!r}")
-                except Exception as exc:  # report tool failures to the agent, keep serving
+                except Exception as exc:  # noqa: BLE001 — report tool failures to the agent, keep serving
                     text, is_error = f"Covenant error: {type(exc).__name__}: {exc}", True
                 result = {"content": [{"type": "text", "text": text}], "isError": is_error}
             else:
                 return _error(msg_id, -32601, f"method not found: {method}")
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — return JSON-RPC internal error, keep serving
             return _error(msg_id, -32603, str(exc))
         return {"jsonrpc": "2.0", "id": msg_id, "result": result}
 
@@ -169,6 +169,7 @@ class CovenantMcpServer:
         for line in stdin:
             if not line.strip():
                 continue
+            reply: dict[str, Any] | None
             try:
                 message = json.loads(line)
             except ValueError:

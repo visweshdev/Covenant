@@ -27,6 +27,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tomllib
 from importlib.metadata import requires
 from pathlib import Path
@@ -84,8 +85,8 @@ def compose(repo: Path, sandbox_dir: Path, allow: list[str], token: str, policy_
         proxy_cmd += ["--allow", host]
     proxy_url = f"http://proxy:{PROXY_PORT}"
     project_id = hashlib.sha256(str(sandbox_dir.resolve()).encode()).hexdigest()[:16]
-    agent_ids = {}
-    if os.name == "posix" and os.getuid() != 0:
+    agent_ids: dict[str, str] = {}
+    if sys.platform != "win32" and os.getuid() != 0:
         agent_ids = {"AGENT_UID": str(os.getuid()), "AGENT_GID": str(os.getgid())}
 
     def bind(source: Path, target: str, read_only: bool = False) -> dict:
@@ -197,7 +198,7 @@ def docker_available() -> bool:
     if not shutil.which("docker"):
         return False
     try:
-        return subprocess.run(["docker", "info"], capture_output=True, timeout=20).returncode == 0
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=20, check=False).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         return False
 

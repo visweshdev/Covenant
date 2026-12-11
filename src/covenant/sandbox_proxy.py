@@ -15,7 +15,7 @@ import select
 import socket
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import urlparse
 
 
@@ -25,7 +25,7 @@ def allowed(host: str, allow: list[str]) -> bool:
 
 
 def _log(line: str) -> None:
-    sys.stdout.write(f"{datetime.now(timezone.utc).isoformat()} {line}\n")
+    sys.stdout.write(f"{datetime.now(UTC).isoformat()} {line}\n")
     sys.stdout.flush()
 
 
@@ -108,7 +108,7 @@ def serve(port: int, allow: list[str], bind: str = "0.0.0.0", ready: threading.E
     while stop is None or not stop.is_set():
         try:
             client, _ = server.accept()
-        except socket.timeout:
+        except TimeoutError:
             continue
         threading.Thread(target=handle, args=(client, allow), daemon=True).start()
     server.close()
