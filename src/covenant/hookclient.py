@@ -14,6 +14,10 @@ from __future__ import annotations
 import json
 import socket
 import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Any
 
 TIMEOUT = 300  # matches the hook timeout; a Stop check can run verifiers
 
@@ -68,8 +72,8 @@ def start_daemon(opts: dict[str, str]) -> None:
     import os
     import subprocess
 
-    kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-    attempts = [{"start_new_session": True}]
+    kwargs: dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+    attempts: list[dict[str, Any]] = [{"start_new_session": True}]
     if os.name == "nt":
         # A hidden console (not a detached process), so the git commands the daemon runs share it
         # instead of each creating its own; break away from the hook's job so it outlives the hook.
@@ -104,7 +108,7 @@ def main(argv: list[str]) -> int:
     if opts.get("daemon-file"):
         try:
             reply = ask_daemon(opts["daemon-file"], body)
-        except Exception:  # never skip a check because of the shortcut; take the full path below
+        except Exception:  # noqa: BLE001 — never skip a check because of the shortcut; take the full path below
             reply = None
         if reply is not None:
             text = reply.decode("utf-8").strip()
@@ -114,7 +118,7 @@ def main(argv: list[str]) -> int:
     # No daemon: run the hook the normal way, then start a daemon for next time.
     import subprocess
 
-    result = subprocess.run(_covenant_args(opts) + ["claude-hook"], input=body, capture_output=True)
+    result = subprocess.run(_covenant_args(opts) + ["claude-hook"], input=body, capture_output=True, check=False)
     sys.stdout.buffer.write(result.stdout)
     sys.stderr.buffer.write(result.stderr)
     import os

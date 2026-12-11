@@ -21,12 +21,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from .. import snapshots, testcmd
 from ..events import Commit, Edit, Effect, Push, Run, TestRun
 from ..feedback import ViolationReport
 from ..monitors.effects import normalize_path
 from ..paths import control_paths, is_under
 from ..runtime import Decision, Runtime
-from .. import snapshots, testcmd
 
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 # Claude Code on Windows also has a PowerShell tool; it must get the same checks as Bash.
@@ -280,7 +280,7 @@ def run_hook(stdin_text: str, repo: Path | None, state_dir: str | None, covenant
         if runtime is None:
             return {}, 0
         return ClaudeCodeHook(runtime).handle(payload), 0
-    except Exception as exc:  # fail closed where it matters
+    except Exception as exc:  # noqa: BLE001 — fail closed where it matters
         message = f"Covenant hook error ({type(exc).__name__}: {exc})."
         if event == "PreToolUse":
             return ClaudeCodeHook._deny(message + " Failing closed; ask the human to check Covenant."), 0
@@ -295,7 +295,7 @@ def claude_version() -> tuple[int, ...] | None:
     if not exe:
         return None
     try:
-        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20).stdout
+        out = subprocess.run([exe, "--version"], capture_output=True, text=True, timeout=20, check=False).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     m = re.search(r"(\d+)\.(\d+)\.(\d+)", out)
@@ -308,7 +308,7 @@ def importable_outside_source() -> bool:
 
     with tempfile.TemporaryDirectory() as tmp:
         env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-        result = subprocess.run([sys.executable, "-c", "import covenant"], cwd=tmp, env=env, capture_output=True)
+        result = subprocess.run([sys.executable, "-c", "import covenant"], cwd=tmp, env=env, capture_output=True, check=False)
     return result.returncode == 0
 
 
