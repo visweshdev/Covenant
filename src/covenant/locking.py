@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import os
+import sys
 import time
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -13,7 +13,7 @@ from pathlib import Path
 def file_lock(path: Path, timeout: float = 60.0) -> Iterator[None]:
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "a+b") as f:
-        if os.name == "nt":
+        if sys.platform == "win32":
             import msvcrt
 
             deadline = time.monotonic() + timeout
@@ -22,9 +22,9 @@ def file_lock(path: Path, timeout: float = 60.0) -> Iterator[None]:
                     f.seek(0)
                     msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
                     break
-                except OSError:
+                except OSError as err:
                     if time.monotonic() > deadline:
-                        raise TimeoutError(f"could not lock {path} within {timeout}s")
+                        raise TimeoutError(f"could not lock {path} within {timeout}s") from err
                     time.sleep(0.05)
             try:
                 yield

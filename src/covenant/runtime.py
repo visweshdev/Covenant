@@ -21,10 +21,11 @@ import subprocess
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from . import alerts, policy
 from .events import EVENT_ADAPTER, GATED_EVENTS, Commit, Effect, Event, TestRun
 from .feedback import ViolationReport
 from .ir import Clause, ClauseKind, Covenant, OnViolation
@@ -32,10 +33,20 @@ from .locking import file_lock
 from .monitors.effects import EffectMonitor, normalize_path
 from .monitors.snapshot import CopySnapshotter
 from .monitors.trace import ATOMS, TraceMonitor
-from . import alerts, policy
 from .paths import claude_settings_files, default_state_dir
-from .verifiers import (api_surface, budget, command_guard, dependency_diff, diff_guard, llm_review, ownership, schema_guard,
-                        source_api, sqlite_guard, ts_api_surface)
+from .verifiers import (
+    api_surface,
+    budget,
+    command_guard,
+    dependency_diff,
+    diff_guard,
+    llm_review,
+    ownership,
+    schema_guard,
+    source_api,
+    sqlite_guard,
+    ts_api_surface,
+)
 from .verifiers.test_gate import run_tests
 
 SemanticVerifier = Callable[[Clause, Path, "str | None"], list[ViolationReport]]
@@ -215,7 +226,7 @@ class Runtime:
             shutil.rmtree(self.state_dir / "sqlite", ignore_errors=True)
             databases = sum(sqlite_guard.Snapshot(self.state_dir, c).take(c, self.repo_root) for c in self.sqlite_clauses)
             self.session = {
-                "started_at": datetime.now(timezone.utc).isoformat(),
+                "started_at": datetime.now(UTC).isoformat(),
                 "repo": str(self.repo_root),
                 "baselines": baselines,
                 "snapshot_files": files,
@@ -231,7 +242,7 @@ class Runtime:
     def _archive_session(self, keep: int = 30) -> None:
         """Keep the finished session's record (for the dashboard's history) before starting anew."""
         session_file = self.state_dir / "session.json"
-        if not session_file.is_file() or not (self.state_dir / "trace.jsonl").exists() and not (self.state_dir / "reports.jsonl").exists():
+        if not session_file.is_file() or (not (self.state_dir / "trace.jsonl").exists() and not (self.state_dir / "reports.jsonl").exists()):
             return
         try:
             started = json.loads(session_file.read_text(encoding="utf-8")).get("started_at") or "unknown"
@@ -290,7 +301,7 @@ class Runtime:
             self.session["sources"] = {str(p): _file_hash(p) for p in [self.covenant_path, *policy_files]}
             self.session["policy_files"] = [str(p) for p in policy_files]
             self.session.setdefault("amendments", []).append(
-                {"at": datetime.now(timezone.utc).isoformat(), "clauses": sorted(ids), "trace_index": len(self.trace)})
+                {"at": datetime.now(UTC).isoformat(), "clauses": sorted(ids), "trace_index": len(self.trace)})
             self._write_session()
             self._load_state()
             return [c.id for c in added]
@@ -318,6 +329,7 @@ class Runtime:
             ["git", "-C", str(self.repo_root), "rev-parse", "--verify", f"{ref}^{{commit}}"],
             capture_output=True,
             text=True,
+            check=False,
         )
         if result.returncode != 0:
             raise ValueError(f"cannot resolve baseline {ref!r} in {self.repo_root}: {result.stderr.strip()}")
@@ -445,8 +457,8 @@ class Runtime:
                     if monitor.violates(effect):
                         evidence = {"op": effect.op, "target": effect.target, "channel": effect.channel, "pending": True}
                         reports.append(ViolationReport.for_clause(monitor.clause, evidence))
-            for clause, monitor in self.trace_monitors:
-                ok, _ = monitor.peek(Commit())
+            for clause, trace_monitor in self.trace_monitors:
+                ok, _ = trace_monitor.peek(Commit())
                 if not ok:
                     reports.append(self._trace_report(clause, Commit()))
             return Decision("preview", not reports, reports)
@@ -539,7 +551,7 @@ class Runtime:
             try:
                 reports += sqlite_guard.check(
                     clause, self.repo_root, self.state_dir, clause.on_violation is OnViolation.ROLLBACK, apply=apply)
-            except Exception as exc:  # fail closed
+            except Exception as exc:  # noqa: BLE001 — fail closed
                 reports.append(ViolationReport.for_clause(
                     clause, {"error": f"{type(exc).__name__}: {exc}"},
                     hints=["The database check could not run; fix the setup or ask the human"]))
@@ -561,12 +573,20 @@ class Runtime:
         if counted:
             since = self.trace[self.session.get("clause_start", {}).get(clause.id, 0):]
             evidence["counts_so_far"] = {a: sum(1 for e in since if ATOMS[a](e)) for a in counted}
-            hints = [f"This task allows only a limited number of these actions ({formula}) and the limit is reached. "
-                     "Finish without it, or ask the human to raise the limit with `covenant amend`"]
+            hints = [
+                (
+                    f"This task allows only a limited number of these actions ({formula}) and the limit is reached. "
+                    "Finish without it, or ask the human to raise the limit with `covenant amend`"
+                )
+            ]
         elif "S[" in formula and "test" in formula:
             cmd = clause.params.get("test_cmd")
-            hints = [f"Run the tests now{f' (`{cmd}`)' if cmd else ''}: edits must be followed by a test run "
-                     "within the number of steps this task allows"]
+            hints = [
+                (
+                    f"Run the tests now{f' (`{cmd}`)' if cmd else ''}: edits must be followed by a test run "
+                    "within the number of steps this task allows"
+                )
+            ]
         return ViolationReport.for_clause(clause, evidence, hints=hints)
 
     def _semantic_reports(self, review: bool = True) -> list[ViolationReport]:
@@ -583,11 +603,11 @@ class Runtime:
                 if clause.checker == "path_owner":  # judged for the acting agent, not this process
                     base = baselines.get(clause.id) or clause.params.get("baseline", "HEAD")
                     reports += [r for ch in diff_guard.changes(self.repo_root, base)
-                                for p in {ch.path, ch.old_path} - {None}
+                                for p in {ch.path, ch.old_path} if p is not None
                                 for r in ownership.check_path(clause, p, self.agent)]
                 else:
                     reports += verifier(clause, self.repo_root, baselines.get(clause.id))
-            except Exception as exc:  # a verifier that cannot run fails closed
+            except Exception as exc:  # noqa: BLE001 — a verifier that cannot run fails closed
                 reports.append(
                     ViolationReport.for_clause(
                         clause,
@@ -604,7 +624,7 @@ class Runtime:
             return
         with self._lock():
             self.state_dir.mkdir(parents=True, exist_ok=True)
-            entry = {"ts": datetime.now(timezone.utc).isoformat(), "counted": [],
+            entry = {"ts": datetime.now(UTC).isoformat(), "counted": [],
                      **Decision(f"refused: {what.removeprefix('Covenant ').removeprefix('Covenant: ')}", False, reports).to_dict()}
             with (self.state_dir / "reports.jsonl").open("a", encoding="utf-8") as f:
                 f.write(json.dumps(entry) + "\n")
@@ -620,7 +640,7 @@ class Runtime:
                 r.escalated = True
                 r.options = ["ask_human"]
         self.state_dir.mkdir(parents=True, exist_ok=True)
-        entry = {"ts": datetime.now(timezone.utc).isoformat(), "counted": counted, **decision.to_dict()}
+        entry = {"ts": datetime.now(UTC).isoformat(), "counted": counted, **decision.to_dict()}
         with (self.state_dir / "reports.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(entry) + "\n")
         blocking = decision.blocking
