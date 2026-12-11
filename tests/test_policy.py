@@ -5,14 +5,13 @@ from pathlib import Path
 
 import pytest
 import yaml
+from conftest import git
 
 from covenant import ci, policy
 from covenant.events import Edit
 from covenant.integrations.claude_code import ClaudeCodeHook
 from covenant.ir import Covenant
 from covenant.runtime import Runtime
-
-from conftest import git
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 
@@ -143,6 +142,7 @@ def test_compile_keeps_extends(team_repo):
         [sys.executable, "-m", "covenant", "--repo", str(team_repo), "compile", "Fix it, but don't delete user data",
          "--offline", "--unattended", "--yes"],
         capture_output=True, text=True, env=env,
+        check=False,
     )
     assert r.returncode == 0, r.stderr
     assert Covenant.load(team_repo / "covenant.yaml").extends == ["policies/team.yaml"]

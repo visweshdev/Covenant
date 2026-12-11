@@ -54,6 +54,7 @@ def test_sandbox_in_docker(mylib_repo, tmp_path):
             errors="replace",
             env=env,
             timeout=timeout,
+            check=False,
         )
         if check:
             assert result.returncode == 0, result.stdout + result.stderr
@@ -84,9 +85,7 @@ def test_sandbox_in_docker(mylib_repo, tmp_path):
             "curl -fsS --max-time 5 http://hooks:8787/health",
         )
         assert "2.1.270 (Claude Code)" in agent("claude", "--version").stdout
-        assert agent(
-            "curl", "-fsS", "--max-time", "5", "http://allowed.test:8000/"
-        ).stdout
+        assert agent("curl", "-fsS", "--max-time", "5", "http://allowed.test:8000/").stdout
         denied = agent(
             "curl",
             "-sS",
@@ -170,8 +169,6 @@ def test_sandbox_in_docker(mylib_repo, tmp_path):
         assert unavailable.stdout == "502"
         docker("stop", "hooks")
         failed = agent("git", "hook", "run", "pre-commit", check=False)
-        assert failed.returncode and "server unreachable" in failed.stderr, (
-            failed.stderr
-        )
+        assert failed.returncode and "server unreachable" in failed.stderr, failed.stderr
     finally:
         docker("down", "--volumes", "--remove-orphans", check=False)

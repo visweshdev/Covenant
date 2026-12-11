@@ -140,7 +140,7 @@ def test_history_keeps_past_sessions_and_replays_them(mylib_repo):
     rt.start()  # a new task: the old one is archived, not lost
     ws = rt.state_dir.name
     listed = dashboard.sessions(ws)
-    assert [s["id"] for s in listed][0] == "current" and len(listed) == 2
+    assert next(s["id"] for s in listed) == "current" and len(listed) == 2
     old = listed[1]
     assert old["events"] == 1 and old["refused"] == 1
     replay = dashboard.timeline(ws, old["id"])

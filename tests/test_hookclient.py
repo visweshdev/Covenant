@@ -19,7 +19,7 @@ COMMIT = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"
 def run_client(repo, state, payload):
     args = [sys.executable] + fast_hook_args(repo, state)
     env = {**os.environ, "COVENANT_NO_DAEMON": "1"}  # don't leave daemons behind from tests
-    r = subprocess.run(args, input=json.dumps({"cwd": str(repo), **payload}), capture_output=True, text=True, env=env)
+    r = subprocess.run(args, input=json.dumps({"cwd": str(repo), **payload}), capture_output=True, text=True, env=env, check=False)
     return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else {})
 
 
@@ -87,9 +87,9 @@ def test_install_uses_exec_form_fast_hooks(mylib_repo, tmp_path):
 
 def test_client_uses_only_the_standard_library():
     r = subprocess.run([sys.executable, "-I", "-S", "-c",
-                        f"import runpy, sys; sys.argv=['x']; m = runpy.run_path({str(CLIENT)!r}); "
-                        "print(sorted(n for n in sys.modules if n.startswith('covenant')))"],
-                       capture_output=True, text=True)
+                        (f"import runpy, sys; sys.argv=['x']; m = runpy.run_path({str(CLIENT)!r}); "
+                         "print(sorted(n for n in sys.modules if n.startswith('covenant')))")],
+                       check=False, capture_output=True, text=True)
     assert r.returncode == 0 and r.stdout.strip() == "[]"
 
 

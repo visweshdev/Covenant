@@ -1,7 +1,7 @@
+from conftest import EXAMPLE
+
 from covenant.ir import Covenant
 from covenant.validate import validate
-
-from conftest import EXAMPLE
 
 
 def cov(*clauses):

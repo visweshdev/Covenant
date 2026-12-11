@@ -13,6 +13,7 @@ def session(repo, state, messages):
     r = subprocess.run(
         [sys.executable, "-m", "covenant", "--repo", str(repo), "--state-dir", str(state), "mcp"],
         input=stdin, capture_output=True, text=True, env=env, timeout=120,
+        check=False,
     )
     assert r.returncode == 0, r.stderr
     return [json.loads(line) for line in r.stdout.splitlines() if line.strip()]

@@ -3,12 +3,11 @@
 import json
 
 import pytest
+from test_cli import cli
 
 from covenant.events import Commit, Edit, Run
 from covenant.ir import Clause, ClauseKind, Covenant, OnViolation
 from covenant.runtime import Runtime
-
-from test_cli import cli
 
 
 def add_clause(repo, clause):

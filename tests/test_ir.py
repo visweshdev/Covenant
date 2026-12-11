@@ -1,9 +1,8 @@
 import pytest
+from conftest import EXAMPLE
 from pydantic import ValidationError
 
 from covenant.ir import ClauseKind, ClauseStatus, Covenant, OnViolation
-
-from conftest import EXAMPLE
 
 
 def test_example_loads():

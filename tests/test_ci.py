@@ -4,10 +4,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import git
 
 from covenant import ci
-
-from conftest import git
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 
@@ -92,11 +91,11 @@ def test_cli_ci_exit_codes(pr):
     repo, base = pr
     env = {**os.environ, "PYTHONPATH": str(SRC)}
     cmd = [sys.executable, "-m", "covenant", "--repo", str(repo), "ci", "--base", base, "--no-tests"]
-    clean = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    clean = subprocess.run(cmd, capture_output=True, text=True, env=env, check=False)
     assert clean.returncode == 0, clean.stderr  # never let pytest print `env`: it holds credentials
     (repo / "data" / "users.json").unlink()
     commit(repo)
-    r = subprocess.run(cmd + ["--format", "json"], capture_output=True, text=True, env=env)
+    r = subprocess.run(cmd + ["--format", "json"], capture_output=True, text=True, env=env, check=False)
     assert r.returncode == 1 and '"C2"' in r.stdout
 
 

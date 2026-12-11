@@ -2,13 +2,12 @@
 
 
 import pytest
+from conftest import git
 
 from covenant import snapshots
 from covenant.integrations.claude_code import ClaudeCodeHook
 from covenant.ir import Covenant, Goal
 from covenant.runtime import Runtime
-
-from conftest import git
 
 
 def test_take_and_restore_including_untracked_files(mylib_repo, tmp_path):

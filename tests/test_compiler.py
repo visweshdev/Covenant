@@ -187,11 +187,11 @@ def test_cli_compile_then_init(mylib_repo, tmp_path):
     (mylib_repo / "covenant.yaml").unlink()
     env = {**os.environ, "PYTHONPATH": str(SRC)}
     base = [sys.executable, "-m", "covenant", "--repo", str(mylib_repo), "--state-dir", str(tmp_path / "s")]
-    r = subprocess.run(base + ["compile", EXAMPLE, "--offline", "--unattended", "--yes"], capture_output=True, text=True, env=env)
+    r = subprocess.run(base + ["compile", EXAMPLE, "--offline", "--unattended", "--yes"], capture_output=True, text=True, env=env, check=False)
     assert r.returncode == 0, r.stderr
     cov = Covenant.load(mylib_repo / "covenant.yaml")
     assert len(cov.enforced()) == 3
-    r = subprocess.run(base + ["init", "--no-claude"], capture_output=True, text=True, env=env)
+    r = subprocess.run(base + ["init", "--no-claude"], capture_output=True, text=True, env=env, check=False)
     assert r.returncode == 0, r.stderr
 
 
@@ -296,7 +296,7 @@ def test_test_commands_rank_the_main_suite_first(tmp_path, monkeypatch):
     cmds = [c for c, _ in ground(tmp_path).test_commands]
     assert cmds == ["python -m pytest -q", "tox -e py", "py.test -v --cov=pkg", "tox -e mypy"]
     monkeypatch.setattr(shutil, "which", lambda name: f"/bin/{name}")
-    assert [c for c, _ in ground(tmp_path).test_commands][0] == "tox -e py"
+    assert next(c for c, _ in ground(tmp_path).test_commands) == "tox -e py"
 
 
 def test_answering_the_test_command_question_replaces_the_guess(tmp_path):
@@ -358,6 +358,7 @@ def test_claude_code_extractor_errors(mylib_repo):
 
 def test_choose_extractor(monkeypatch):
     import shutil
+
     from covenant.compiler.extract import ClaudeCodeExtractor, choose_extractor
 
     assert isinstance(choose_extractor("auto", env={"ANTHROPIC_API_KEY": "x"}), LLMExtractor)
