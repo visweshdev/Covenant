@@ -23,18 +23,18 @@ from ..ir import Clause
 DEFAULT_DIRS = ["alembic/versions", "migrations", "prisma/migrations", "db/migrate", "db/migrations", "sql", "flyway"]
 
 PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("drop_table", re.compile(r"\bop\.drop_table\s*\(|\bmigrations\.DeleteModel\s*\(|\bDROP\s+TABLE\b", re.I)),
-    ("drop_column", re.compile(r"\bop\.drop_column\s*\(|\bmigrations\.RemoveField\s*\(|\bDROP\s+COLUMN\b|\bremove_column\b", re.I)),
-    ("truncate", re.compile(r"\bTRUNCATE\b", re.I)),
-    ("delete_rows", re.compile(r"\bDELETE\s+FROM\s+\S+\s*(?:;|$)", re.I | re.M)),
-    ("change_type", re.compile(r"\balter_column\s*\([^)]*\btype_\s*=|\bALTER\s+COLUMN\s+\S+\s+(?:SET\s+DATA\s+)?TYPE\b|\bmigrations\.AlterField\s*\(|\bchange_column\b", re.I | re.S)),
-    ("drop_schema", re.compile(r"\bDROP\s+(?:SCHEMA|DATABASE)\b", re.I)),
+    ("drop_table", re.compile(r"\bop\.drop_table\s*\(|\bmigrations\.DeleteModel\s*\(|\bDROP\s+TABLE\b", re.IGNORECASE)),
+    ("drop_column", re.compile(r"\bop\.drop_column\s*\(|\bmigrations\.RemoveField\s*\(|\bDROP\s+COLUMN\b|\bremove_column\b", re.IGNORECASE)),
+    ("truncate", re.compile(r"\bTRUNCATE\b", re.IGNORECASE)),
+    ("delete_rows", re.compile(r"\bDELETE\s+FROM\s+\S+\s*(?:;|$)", re.IGNORECASE | re.MULTILINE)),
+    ("change_type", re.compile(r"\balter_column\s*\([^)]*\btype_\s*=|\bALTER\s+COLUMN\s+\S+\s+(?:SET\s+DATA\s+)?TYPE\b|\bmigrations\.AlterField\s*\(|\bchange_column\b", re.IGNORECASE | re.DOTALL)),
+    ("drop_schema", re.compile(r"\bDROP\s+(?:SCHEMA|DATABASE)\b", re.IGNORECASE)),
 ]
 MIGRATION_SUFFIXES = (".py", ".sql", ".rb")
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8").stdout
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=False).stdout
 
 
 def changed_migrations(repo: Path, baseline: str, dirs: list[str]) -> list[str]:

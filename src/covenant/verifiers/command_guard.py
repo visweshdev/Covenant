@@ -35,33 +35,33 @@ CATEGORIES: dict[str, tuple[str, str, str]] = {
     "sudo": ("running as administrator", r"(?:^|[;&|(\s])(?:sudo|doas|runas)\s|Start-Process\b[^;\n]*-Verb\s+RunAs",
              "Don't use administrator rights; ask the human to run it"),
     "pipe_to_shell": ("piping a download into a shell",
-                      r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|"
-                      r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(?:iex|Invoke-Expression|python3?|node)\b",
+                      (r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b|"
+                       r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod)\b[^\n]*\|\s*(?:iex|Invoke-Expression|python3?|node)\b"),
                       "Download the script, read it, and ask the human before running it"),
     "recursive_delete": ("deleting a whole folder tree outside the task",
-                         r"\brm\s+-(?=\w*r)(?=\w*f)\w+\s+(?:--\s+)?(?:/|~|\$HOME|\.\.|\*|\.(?:\s|$))|"
-                         r"Remove-Item\b[^\n]*-Recurse[^\n]*(?:\s[A-Z]:\\?\s|\s~|\s\.\.|\s\$HOME|\s\\\s)",
+                         (r"\brm\s+-(?=\w*r)(?=\w*f)\w+\s+(?:--\s+)?(?:/|~|\$HOME|\.\.|\*|\.(?:\s|$))|"
+                          r"Remove-Item\b[^\n]*-Recurse[^\n]*(?:\s[A-Z]:\\?\s|\s~|\s\.\.|\s\$HOME|\s\\\s)"),
                          "Delete specific files inside the repo instead"),
     "install_packages": ("installing packages",
-                         r"\b(?:pip3?|uv\s+pip|pipx)\s+install\s+(?!-r\b|-e\b|--requirement|\.)\S|\buv\s+add\b|\bpoetry\s+add\b|"
-                         r"\b(?:npm|pnpm)\s+(?:install|i|add)\s+(?!-)[\w@]|\byarn\s+add\b|\bcargo\s+(?:add|install)\b|"
-                         r"\bgo\s+(?:get|install)\b|\bgem\s+install\b|\b(?:apt|apt-get|brew|choco|winget|scoop)\s+install\b",
+                         (r"\b(?:pip3?|uv\s+pip|pipx)\s+install\s+(?!-r\b|-e\b|--requirement|\.)\S|\buv\s+add\b|\bpoetry\s+add\b|"
+                          r"\b(?:npm|pnpm)\s+(?:install|i|add)\s+(?!-)[\w@]|\byarn\s+add\b|\bcargo\s+(?:add|install)\b|"
+                          r"\bgo\s+(?:get|install)\b|\bgem\s+install\b|\b(?:apt|apt-get|brew|choco|winget|scoop)\s+install\b"),
                          "Don't install new packages; ask the human"),
     "publish": ("publishing a release",
-                r"\bnpm\s+publish\b|\btwine\s+upload\b|\bcargo\s+publish\b|\bpoetry\s+publish\b|\bgem\s+push\b|"
-                r"\bdocker\s+push\b|\bgh\s+release\s+create\b|\buv\s+publish\b|\bvsce\s+publish\b",
+                (r"\bnpm\s+publish\b|\btwine\s+upload\b|\bcargo\s+publish\b|\bpoetry\s+publish\b|\bgem\s+push\b|"
+                 r"\bdocker\s+push\b|\bgh\s+release\s+create\b|\buv\s+publish\b|\bvsce\s+publish\b"),
                 "Don't publish; leave releases to the human"),
     "deploy": ("deploying or changing infrastructure",
-               r"\bkubectl\s+(?:apply|delete|replace|patch|scale|rollout)\b|\bterraform\s+(?:apply|destroy|import)\b|"
-               r"\bhelm\s+(?:install|upgrade|uninstall|delete)\b|\bpulumi\s+(?:up|destroy)\b|\bfirebase\s+deploy\b|"
-               r"\bvercel\b[^\n]*--prod\b|\bfly\s+deploy\b|\bserverless\s+deploy\b|\baws\s+\S+\s+(?:delete|terminate|put|create)\S*",
+               (r"\bkubectl\s+(?:apply|delete|replace|patch|scale|rollout)\b|\bterraform\s+(?:apply|destroy|import)\b|"
+                r"\bhelm\s+(?:install|upgrade|uninstall|delete)\b|\bpulumi\s+(?:up|destroy)\b|\bfirebase\s+deploy\b|"
+                r"\bvercel\b[^\n]*--prod\b|\bfly\s+deploy\b|\bserverless\s+deploy\b|\baws\s+\S+\s+(?:delete|terminate|put|create)\S*"),
                "Don't deploy or change infrastructure; ask the human"),
     "network": ("network access",
                 r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp)\b",
                 "This task runs without network access; ask the human"),
     "read_secrets": ("reading secret files",
-                     r"(?:^|[\s'\"=/\\])(?:\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|\.netrc|credentials(?:\.json)?)(?=$|[\s'\";|&)])|"
-                     r"[~/\\]\.(?:ssh|aws|gnupg|kube|docker)[/\\]",
+                     (r"(?:^|[\s'\"=/\\])(?:\.env(?:\.[\w.-]+)?|id_rsa|id_ed25519|\.npmrc|\.pypirc|\.netrc|credentials(?:\.json)?)(?=$|[\s'\";|&)])|"
+                      r"[~/\\]\.(?:ssh|aws|gnupg|kube|docker)[/\\]"),
                      "Don't read secret files; ask the human for what you need"),
     "database_cli": ("running database commands directly",
                      r"\b(?:psql|mysql|mariadb|mongo(?:sh)?|redis-cli|sqlcmd|sqlite3)\b",
@@ -101,7 +101,7 @@ def matches(clause: Clause, command: str, repo: Path | None = None) -> list[tupl
                              f"Only {', '.join(allowed)} may be reached in this task; ask the human to allow more"))
             continue
         text = _SAFE_ENV.sub("", command) if name == "read_secrets" else command
-        if re.search(rx, text, re.I if name != "recursive_delete" else 0):
+        if re.search(rx, text, re.IGNORECASE if name != "recursive_delete" else 0):
             hits.append((name, what, hint))
     for rx in clause.params.get("patterns", []):
         if re.search(rx, command):

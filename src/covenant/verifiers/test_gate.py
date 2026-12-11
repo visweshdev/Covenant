@@ -10,5 +10,5 @@ from ..events import TestRun
 
 def run_tests(cmd: str, cwd: Path, timeout: float | None = None) -> tuple[TestRun, str]:
     """Run `cmd` in `cwd`. Returns the event and the combined output."""
-    result = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    result = subprocess.run(cmd, shell=True, cwd=cwd, capture_output=True, text=True, timeout=timeout, check=False)
     return TestRun(cmd=cmd, exit_code=result.returncode), result.stdout + result.stderr

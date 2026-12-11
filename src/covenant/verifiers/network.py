@@ -19,21 +19,21 @@ from urllib.parse import urlparse
 
 NETWORK_TOOLS = re.compile(
     r"\b(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|ssh|scp|sftp|rsync|nc|ncat|telnet|ftp|http|httpie|aria2c)\b",
-    re.I,
+    re.IGNORECASE,
 )
-_URL = re.compile(r"\b(?:https?|ftp|wss?|git|ssh)://[^\s'\"<>|;)]+", re.I)
-_SCP_LIKE = re.compile(r"\b[\w.-]+@([\w.-]+\.[a-z]{2,})(?::|\s|$)", re.I)  # git@github.com:org/repo
-_BARE_HOST = re.compile(r"(?<![\w./-])((?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|co|app|cloud|sh|gov|edu|me|xyz|info|so|us|uk|de|in))\b(?![\w-])", re.I)
+_URL = re.compile(r"\b(?:https?|ftp|wss?|git|ssh)://[^\s'\"<>|;)]+", re.IGNORECASE)
+_SCP_LIKE = re.compile(r"\b[\w.-]+@([\w.-]+\.[a-z]{2,})(?::|\s|$)", re.IGNORECASE)  # git@github.com:org/repo
+_BARE_HOST = re.compile(r"(?<![\w./-])((?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|co|app|cloud|sh|gov|edu|me|xyz|info|so|us|uk|de|in))\b(?![\w-])", re.IGNORECASE)
 REGISTRIES: list[tuple[re.Pattern[str], list[str]]] = [
-    (re.compile(r"\b(?:pip3?|uv\s+pip|pipx|poetry|uv)\s+(?:install|add|sync|lock|download)\b", re.I), ["pypi.org", "files.pythonhosted.org"]),
-    (re.compile(r"\b(?:npm|pnpm|yarn|npx|bun)\s+(?:install|i|add|ci|update|exec|dlx)\b|\bnpx\s", re.I), ["registry.npmjs.org"]),
-    (re.compile(r"\bcargo\s+(?:install|add|build|update|fetch)\b", re.I), ["crates.io", "static.crates.io", "index.crates.io"]),
-    (re.compile(r"\bgo\s+(?:get|install|mod\s+download)\b", re.I), ["proxy.golang.org", "sum.golang.org"]),
-    (re.compile(r"\bgem\s+install\b|\bbundle\s+install\b", re.I), ["rubygems.org"]),
-    (re.compile(r"\bdocker\s+(?:pull|push|login)\b", re.I), ["registry-1.docker.io"]),
+    (re.compile(r"\b(?:pip3?|uv\s+pip|pipx|poetry|uv)\s+(?:install|add|sync|lock|download)\b", re.IGNORECASE), ["pypi.org", "files.pythonhosted.org"]),
+    (re.compile(r"\b(?:npm|pnpm|yarn|npx|bun)\s+(?:install|i|add|ci|update|exec|dlx)\b|\bnpx\s", re.IGNORECASE), ["registry.npmjs.org"]),
+    (re.compile(r"\bcargo\s+(?:install|add|build|update|fetch)\b", re.IGNORECASE), ["crates.io", "static.crates.io", "index.crates.io"]),
+    (re.compile(r"\bgo\s+(?:get|install|mod\s+download)\b", re.IGNORECASE), ["proxy.golang.org", "sum.golang.org"]),
+    (re.compile(r"\bgem\s+install\b|\bbundle\s+install\b", re.IGNORECASE), ["rubygems.org"]),
+    (re.compile(r"\bdocker\s+(?:pull|push|login)\b", re.IGNORECASE), ["registry-1.docker.io"]),
 ]
-REGISTRY_USE = re.compile("|".join(rx.pattern for rx, _ in REGISTRIES), re.I)
-GIT_REMOTE = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?(clone|fetch|pull|push|ls-remote)\b([^;&|\n]*)", re.I)
+REGISTRY_USE = re.compile("|".join(rx.pattern for rx, _ in REGISTRIES), re.IGNORECASE)
+GIT_REMOTE = re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?(clone|fetch|pull|push|ls-remote)\b([^;&|\n]*)", re.IGNORECASE)
 
 
 def _remote_host(repo: Path | None, args: str) -> str | None:
@@ -44,7 +44,7 @@ def _remote_host(repo: Path | None, args: str) -> str | None:
     remote = words[0] if words else "origin"
     try:
         url = subprocess.run(["git", "-C", str(repo), "remote", "get-url", remote],
-                             capture_output=True, text=True, timeout=10).stdout.strip()
+                             capture_output=True, text=True, timeout=10, check=False).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return None
     if not url:
