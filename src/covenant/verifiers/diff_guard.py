@@ -17,9 +17,9 @@ from __future__ import annotations
 import difflib
 import io
 import re
+import subprocess
 import tokenize
 from collections import Counter
-import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -48,7 +48,7 @@ class Change:
         if self.status == "A":
             return None
         r = subprocess.run(["git", "-C", str(self._repo), "show", f"{self._base}:{self.old_path or self.path}"],
-                           capture_output=True)
+                           capture_output=True, check=False)
         return _text(r.stdout) if r.returncode == 0 else None
 
     def new_text(self) -> str | None:
@@ -95,7 +95,7 @@ def _text(data: bytes) -> str | None:
 
 
 def _git(repo: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=False)
     if r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
     return r.stdout
@@ -152,7 +152,7 @@ def _diff_hunks(
     Much faster than diffing each file in Python, which is quadratic on big files."""
     r = subprocess.run(["git", "-C", str(repo), "-c", "core.quotepath=false", "diff", "-U0", "-M", "--no-color",
                         "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", base, "--"],
-                       capture_output=True)
+                       capture_output=True, check=False)
     if r.returncode != 0:
         return {}
     out: dict[str, list[tuple[int, int, list[str]]]] = {}
@@ -265,7 +265,7 @@ def mask(secret: str) -> str:
     return f"{secret[:4]}…({len(secret)} chars)"
 
 
-_URL_CRED = re.compile(r"^[a-z][a-z0-9+.\-]*://([^/\s:@'\"]+):([^/\s:@'\"]+)@([\w.\-]+)", re.I)
+_URL_CRED = re.compile(r"^[a-z][a-z0-9+.\-]*://([^/\s:@'\"]+):([^/\s:@'\"]+)@([\w.\-]+)", re.IGNORECASE)
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "host.docker.internal"}
 _LOCAL_DUMMY_PASSWORDS = {"postgres", "postgresql", "mysql", "mariadb", "root", "admin", "password", "passwd",
                           "secret", "pass", "test", "testing", "dev", "local", "db", "user", "example"}
@@ -278,13 +278,12 @@ def _is_non_secret_url(url: str) -> bool:
     user, password, host = m.group(1), m.group(2), m.group(3).lower()
     if "$" in password or _PLACEHOLDER.search(password):
         return True
-    if host in _LOCAL_HOSTS and (password == user or password.lower() in _LOCAL_DUMMY_PASSWORDS):
-        return True
-    return False
+    return host in _LOCAL_HOSTS and (password == user or password.lower() in _LOCAL_DUMMY_PASSWORDS)
 
 
 def find_secrets(line: str) -> list[tuple[str, str]]:
-    found, taken = [], []
+    found: list[tuple[str, str]] = []
+    taken: list[tuple[int, int]] = []
     for name, rx in SECRETS:  # most specific first; an overlapping, vaguer match is the same secret
         for m in rx.finditer(line):
             if name == "password in a URL" and _is_non_secret_url(m.group(0)):
@@ -328,14 +327,14 @@ _TEST_CASE = re.compile(
     r"^func\s+Test\w+\s*\(|"  # Go
     r"#\[(?:tokio::)?test\]|"  # Rust
     r"@(?:Test|ParameterizedTest)\b",  # Java/Kotlin
-    re.M,
+    re.MULTILINE,
 )
 _SKIP = re.compile(
     r"@pytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.skip\(|@unittest\.skip|"
     r"\b(?:it|test|describe)\.(?:skip|todo)\s*\(|\bx(?:it|test|describe)\s*\(|"
     r"\bt\.Skip(?:f|Now)?\(|#\[ignore\]|@(?:Disabled|Ignore)\b",
 )
-_PY_DEF = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(", re.M)
+_PY_DEF = re.compile(r"^\s*(?:async\s+)?def\s+(\w+)\s*\(", re.MULTILINE)
 _FOCUS = re.compile(r"\b(?:it|test|describe)\.only\s*\(|\bf(?:it|describe)\s*\(")
 
 
@@ -424,24 +423,31 @@ def test_guard(clause: Clause, repo: Path, baseline: str | None = None) -> list[
         old_spans = _python_string_spans(old) if is_py else []
         new_spans = _python_string_spans(new) if is_py else []
         old_owners = {f"def:{n}" for n in _PY_DEF.findall(old)} | {
-            f"class:{n}" for n in re.findall(r"^\s*class\s+(\w+)", old, re.M)
+            f"class:{n}" for n in re.findall(r"^\s*class\s+(\w+)", old, re.MULTILINE)
         }
         old_skips = _py_skip_counts(old, old_spans) if is_py else Counter()
         new_skips = _py_skip_counts(new, new_spans) if is_py else Counter()
         new_lines = new.splitlines()
 
-        def py_skip_unchanged_or_new(lineno: int, text: str) -> bool:
+        def py_skip_unchanged_or_new(
+            lineno: int,
+            text: str,
+            _new_lines: list[str] = new_lines,
+            _old_owners: set[str] = old_owners,
+            _new_skips: Counter[str] = new_skips,
+            _old_skips: Counter[str] = old_skips,
+        ) -> bool:
             """True if the skip is on a brand-new test, or on an existing test whose skip count didn't grow
             (for example when git diff shifts an existing @pytest.mark.skipif down below a newly inserted test)."""
-            owner = _py_skip_owner(new_lines, lineno, text)
+            owner = _py_skip_owner(_new_lines, lineno, text)
             if not owner:
                 return False
-            if owner not in old_owners:
+            if owner not in _old_owners:
                 return True
-            return new_skips[owner] <= old_skips[owner]
+            return _new_skips[owner] <= _old_skips[owner]
 
-        def count_non_string(text: str, rx: re.Pattern[str], spans: list) -> int:
-            if not is_py:
+        def count_non_string(text: str, rx: re.Pattern[str], spans: list, _is_py: bool = is_py) -> int:
+            if not _is_py:
                 return len(rx.findall(text))
             total = 0
             for lineno, line in enumerate(text.splitlines(), 1):
@@ -528,7 +534,7 @@ def _is_comment(ext: str, text: str) -> bool:
     """A line of comment or doc text, where a debug call is an example, not code."""
     s = text.lstrip()
     if ext in (".py", ".rb"):
-        return s.startswith("#") or s.startswith(">>> ") or s.startswith("... ")
+        return s.startswith(("#", ">>> ", "... "))
     return s.startswith(("//", "/*", "* ", "*\t")) or s == "*"
 
 

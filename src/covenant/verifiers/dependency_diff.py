@@ -126,19 +126,19 @@ def _reader(repo: Path, ref: str | None) -> Reader:
     names = ["pyproject.toml", "package.json", "package-lock.json", "poetry.lock", "uv.lock", *REQUIREMENTS,
              *(n[:-4] + ".in" for n in REQUIREMENTS)]
     listed = subprocess.run(["git", "-C", str(repo), "ls-tree", "--name-only", ref, "--", *names, "requirements"],
-                            capture_output=True, text=True, encoding="utf-8")
+                            capture_output=True, text=True, encoding="utf-8", check=False)
     present = None
     if listed.returncode == 0:
         present = set(listed.stdout.splitlines())
         if "requirements" in present:
             sub = subprocess.run(["git", "-C", str(repo), "ls-tree", "--name-only", f"{ref}:requirements"],
-                                 capture_output=True, text=True, encoding="utf-8")
+                                 capture_output=True, text=True, encoding="utf-8", check=False)
             present |= {f"requirements/{n}" for n in sub.stdout.splitlines()}
 
     def read(rel: str) -> str | None:
         if present is not None and rel not in present:
             return None
-        r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{rel}"], capture_output=True, text=True, encoding="utf-8")
+        r = subprocess.run(["git", "-C", str(repo), "show", f"{ref}:{rel}"], capture_output=True, text=True, encoding="utf-8", check=False)
         return r.stdout if r.returncode == 0 else None
 
     return read

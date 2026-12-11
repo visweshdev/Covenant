@@ -50,6 +50,7 @@ def verify(clause: Clause, repo: Path, baseline: str | None = None) -> list[Viol
     base = baseline or clause.params.get("baseline", "HEAD")
     reports = []
     for change in changes(repo, base):
-        for path in {change.path, change.old_path} - {None}:
-            reports += check_path(clause, path)
+        for path in {change.path, change.old_path}:
+            if path is not None:
+                reports += check_path(clause, path)
     return reports
