@@ -25,7 +25,7 @@ import os
 import smtplib
 import ssl
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
@@ -101,7 +101,7 @@ def message(repo: Path, event: str, reports: list[Any]) -> str:
 def _post_json(url: str, data: dict[str, Any]) -> None:
     request = urllib.request.Request(url, data=json.dumps(data).encode("utf-8"),
                                      headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:  # noqa: S310 (a URL the user configured)
+    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
         response.read(1000)
 
 
@@ -128,7 +128,7 @@ def _quiet(state_dir: Path, key: str) -> bool:
         sent = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         sent = {}
-    now = datetime.now(timezone.utc).timestamp()
+    now = datetime.now(UTC).timestamp()
     if now - sent.get(key, 0) < QUIET_SECONDS:
         return True
     sent[key] = now
@@ -164,13 +164,13 @@ def send(repo: Path, state_dir: Path, event: str, reports: list[Any], cfg: dict[
         try:
             run()
             done.append(name)
-        except Exception as exc:  # an alert must never break a check
+        except Exception as exc:  # noqa: BLE001 — an alert must never break a check
             errors.append(f"{name}: {type(exc).__name__}: {exc}")
     if errors:
         try:
             with (state_dir / "alerts.log").open("a", encoding="utf-8") as f:
                 for e in errors:
-                    f.write(f"{datetime.now(timezone.utc).isoformat()} {e}\n")
+                    f.write(f"{datetime.now(UTC).isoformat()} {e}\n")
         except OSError:
             pass
     return done

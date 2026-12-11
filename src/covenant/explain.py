@@ -6,8 +6,10 @@ from datetime import datetime
 from typing import Any
 
 HUMAN_OPTIONS = [
-    "If the agent should be allowed this, change the rule: edit covenant.yaml and run `covenant start` "
-    "(or open `covenant dashboard`).",
+    (
+        "If the agent should be allowed this, change the rule: edit covenant.yaml and run `covenant start` "
+        "(or open `covenant dashboard`)."
+    ),
     "To add a rule without restarting the task: `covenant amend \"...\"`.",
     "To put files back as they were before a risky step: `covenant snapshots`, then `covenant undo`.",
 ]

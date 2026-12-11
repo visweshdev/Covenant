@@ -14,9 +14,9 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .events import Commit, Edit, Effect, Push, Run
-from .integrations import claude_code
 from . import __version__, policy
+from .events import Commit, Edit, Effect, Event, Push, Run
+from .integrations import claude_code
 from .ir import Covenant
 from .paths import default_state_dir
 from .runtime import Decision, Runtime
@@ -173,7 +173,7 @@ def _emit(decision: Decision) -> int:
 def _only_setup_staged(repo: Path, covenant_path: Path) -> bool:
     import subprocess
 
-    result = subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--name-only"], capture_output=True, text=True)
+    result = subprocess.run(["git", "-C", str(repo), "diff", "--cached", "--name-only"], capture_output=True, text=True, check=False)
     staged = {line.strip() for line in result.stdout.splitlines() if line.strip()}
     try:
         rel_covenant = covenant_path.resolve().relative_to(repo.resolve()).as_posix()
@@ -249,7 +249,7 @@ def _ci(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
         try:
             done = github.post(result, repo)
             print(f"covenant: PR comments: {done}", file=sys.stderr)
-        except Exception as exc:  # commenting is a courtesy; the check result stands either way
+        except Exception as exc:  # noqa: BLE001 — commenting is a courtesy; the check result stands either way
             print(f"covenant: couldn't comment on the PR: {type(exc).__name__}: {exc}", file=sys.stderr)
     return 1 if result.failed else 0
 
@@ -383,11 +383,11 @@ def _sandbox(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             print(" ".join(shlex.quote(s) for s in step))
         return 0 if args.print else 3
     try:
-        if subprocess.run(steps[0]).returncode != 0:
+        if subprocess.run(steps[0], check=False).returncode != 0:
             return 3
-        return subprocess.run(steps[1]).returncode
+        return subprocess.run(steps[1], check=False).returncode
     finally:
-        subprocess.run(steps[2])
+        subprocess.run(steps[2], check=False)
 
 
 def _snapshots(args: argparse.Namespace, repo: Path) -> int:
@@ -688,8 +688,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "start":
         runtime = Runtime(covenant, repo, args.state_dir, covenant_path=covenant_path)
     else:
-        runtime = Runtime.open(repo, covenant_path, args.state_dir)
-        assert runtime is not None  # the file loaded above
+        opened = Runtime.open(repo, covenant_path, args.state_dir)
+        assert opened is not None  # the file loaded above
+        runtime = opened
     try:
         if args.command == "start":
             print(json.dumps(runtime.start(), indent=2))
@@ -707,8 +708,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "test":
             code = 0
-            for decision, output in runtime.run_tests():
-                sys.stderr.write(output)
+            for decision, test_out in runtime.run_tests():
+                sys.stderr.write(test_out)
                 code = max(code, _emit(decision))
             return code
         if args.command == "check":
@@ -725,13 +726,17 @@ def main(argv: list[str] | None = None) -> int:
             decision = runtime.record(Commit() if args.name == "pre-commit" else Push())
             return _emit(decision) if decision.reports else 0
         if args.command == "record":
-            event = {
-                "edit": lambda: Edit(path=args.path),
-                "run": lambda: Run(cmd=args.cmd, exit_code=args.exit_code),
-                "commit": lambda: Commit(sha=args.sha),
-                "push": lambda: Push(remote=args.remote),
-                "effect": lambda: Effect(op=args.op, target=args.target, channel="db" if args.db else "fs"),
-            }[args.event]()
+            event: Event
+            if args.event == "edit":
+                event = Edit(path=args.path)
+            elif args.event == "run":
+                event = Run(cmd=args.cmd, exit_code=args.exit_code)
+            elif args.event == "commit":
+                event = Commit(sha=args.sha)
+            elif args.event == "push":
+                event = Push(remote=args.remote)
+            else:
+                event = Effect(op=args.op, target=args.target, channel="db" if args.db else "fs")
             return _emit(runtime.record(event))
     except ValueError as exc:
         print(f"covenant: {exc}", file=sys.stderr)

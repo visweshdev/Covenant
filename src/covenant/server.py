@@ -65,6 +65,7 @@ class HookServer(ThreadingHTTPServer):
 
         self.last_request = time.monotonic()
         self.code_stamp = code_stamp()
+        self.daemon_mode = False
 
     def runtime(self) -> Runtime:
         runtime = Runtime.open(self.repo, covenant_path=self.covenant, state_dir=self.state_dir_arg)
@@ -92,13 +93,13 @@ class Handler(BaseHTTPRequestHandler):
         given = header.removeprefix("Bearer ").strip() if header.startswith("Bearer ") else ""
         return bool(given) and hmac.compare_digest(given, self.server.token)
 
-    def do_GET(self) -> None:  # noqa: N802
+    def do_GET(self) -> None:
         if self.path == "/health":
             self._send(HTTPStatus.OK, {"ok": True})
         else:
             self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         if length > MAX_BODY:
             self.close_connection = True
@@ -129,7 +130,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, {"allowed": decision.allowed, "message": "\n".join(lines)})
             else:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — fail closed HTTP hook boundary
             # Fail closed: Claude Code treats a non-2xx response as a hook failure, and the git
             # hook script refuses the commit when the server can't answer.
             self._send(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(exc).__name__}: {exc}"})
@@ -244,7 +245,7 @@ def git_hook_install_dir(repo: Path) -> Path:
     hooks = repo / ".git" / "hooks"
     if not hooks.is_dir():
         raise ValueError(f"{repo} has no standard Git hooks directory")
-    config = subprocess.run(["git", "-C", str(repo), "config", "--get", "core.hooksPath"], capture_output=True)
+    config = subprocess.run(["git", "-C", str(repo), "config", "--get", "core.hooksPath"], capture_output=True, check=False)
     if config.returncode == 0:
         raise ValueError("Git uses core.hooksPath; Covenant's Git integrity checks require the default hook directory")
     if config.returncode != 1:

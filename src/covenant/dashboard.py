@@ -20,7 +20,7 @@ import json
 import re
 import secrets
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -57,7 +57,7 @@ def _mtime(path: Path) -> float:
 
 
 def list_workspaces() -> list[dict[str, Any]]:
-    out = []
+    out: list[dict[str, Any]] = []
     root = workspaces_dir()
     if not root.is_dir():
         return out
@@ -84,7 +84,7 @@ def list_workspaces() -> list[dict[str, Any]]:
             "events": len(_lines(folder / "trace.jsonl")),
             "decisions_with_violations": len(reports),
             "blocks": dict(blocks),
-            "last_activity": datetime.fromtimestamp(last, timezone.utc).isoformat() if last else None,
+            "last_activity": datetime.fromtimestamp(last, UTC).isoformat() if last else None,
         })
     out.sort(key=lambda w: w["last_activity"] or "", reverse=True)
     return out
@@ -294,7 +294,12 @@ def draft_rules(workspace_id: str, instruction: str, offline: bool = False) -> d
             "summary": [{"id": c.id, "checker": c.checker, "status": c.status.value, "span": c.source_span} for c in new]}
 
 
+class DashboardServer(ThreadingHTTPServer):
+    token: str | None = None
+
+
 class Handler(BaseHTTPRequestHandler):
+    server: DashboardServer
     server_version = "covenant-dashboard"
 
     def log_message(self, *args: Any) -> None:  # keep the terminal quiet
@@ -317,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
         host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
         return host in ("127.0.0.1", "localhost", "::1")
 
-    def do_GET(self) -> None:  # noqa: N802 (http.server naming)
+    def do_GET(self) -> None:
         if not self._host_ok():
             self._send(HTTPStatus.FORBIDDEN, b"forbidden", "text/plain")
             return
@@ -350,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(detail)
             else:
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
-        except Exception as exc:  # report, keep serving
+        except Exception as exc:  # noqa: BLE001 — report, keep serving
             self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _write_ok(self) -> str | None:
@@ -370,7 +375,7 @@ class Handler(BaseHTTPRequestHandler):
             return "missing or wrong token; open the address the dashboard printed"
         return None
 
-    def do_POST(self) -> None:  # noqa: N802
+    def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length") or 0)
         body = self.rfile.read(min(length, MAX_BODY + 1))  # read first: replying early resets the connection on Windows
         refused = self._write_ok()
@@ -399,16 +404,16 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
             else:
                 self._json(result)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — report, keep serving
             self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
-    def do_PUT(self) -> None:  # noqa: N802
+    def do_PUT(self) -> None:
         self._send(HTTPStatus.METHOD_NOT_ALLOWED, b"not allowed", "text/plain")
 
     do_DELETE = do_PATCH = do_PUT
 
 
-def serve(port: int = 8765, editable: bool = True) -> ThreadingHTTPServer:
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    server.token = secrets.token_urlsafe(24) if editable else None  # type: ignore[attr-defined]
+def serve(port: int = 8765, editable: bool = True) -> DashboardServer:
+    server = DashboardServer(("127.0.0.1", port), Handler)
+    server.token = secrets.token_urlsafe(24) if editable else None
     return server

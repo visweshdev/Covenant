@@ -13,7 +13,7 @@ import os
 import re
 import subprocess
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +57,7 @@ def _find_definition(path: Path, name: str) -> int | None:
 def added_lines(repo: Path, base: str) -> dict[str, set[int]]:
     """Line numbers (new side) each file gained or changed in base..HEAD: the lines a review can comment on."""
     out = subprocess.run(["git", "-C", str(repo), "diff", "-U0", "--no-color", f"{base}...HEAD"],
-                         capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", check=False).stdout
     lines: dict[str, set[int]] = {}
     current = None
     for row in out.splitlines():
@@ -100,17 +100,17 @@ def _http(token: str) -> Request:
             API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
             headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
                      "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as response:  # noqa: S310 (fixed https API host)
+        with urllib.request.urlopen(req, timeout=30) as response:
             text = response.read().decode("utf-8")
             return json.loads(text) if text else None
     return call
 
 
-def pr_context(env: dict[str, str] | None = None) -> tuple[str, int, str] | None:
+def pr_context(env: Mapping[str, str] | None = None) -> tuple[str, int, str] | None:
     """(owner/repo, PR number, head sha) from the GitHub Actions environment."""
-    env = os.environ if env is None else env
-    event_path = env.get("GITHUB_EVENT_PATH")
-    if not event_path or not env.get("GITHUB_REPOSITORY"):
+    source: Mapping[str, str] = os.environ if env is None else env
+    event_path = source.get("GITHUB_EVENT_PATH")
+    if not event_path or not source.get("GITHUB_REPOSITORY"):
         return None
     try:
         event = json.loads(Path(event_path).read_text(encoding="utf-8"))
@@ -119,7 +119,7 @@ def pr_context(env: dict[str, str] | None = None) -> tuple[str, int, str] | None
     pr = event.get("pull_request")
     if not pr:
         return None
-    return env["GITHUB_REPOSITORY"], int(pr["number"]), pr["head"]["sha"]
+    return source["GITHUB_REPOSITORY"], int(pr["number"]), pr["head"]["sha"]
 
 
 def post(result: CiResult, repo: Path, request: Request | None = None, context: tuple[str, int, str] | None = None,
