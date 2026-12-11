@@ -18,9 +18,7 @@ def extract_git_archive(data: bytes, destination: Path) -> None:
         root = destination.resolve()
         for member in archive:
             target = (root / member.name).resolve()
-            if not target.is_relative_to(root) or not (
-                member.isfile() or member.isdir()
-            ):
+            if not target.is_relative_to(root) or not (member.isfile() or member.isdir()):
                 raise ValueError(f"unsupported entry in Git archive: {member.name!r}")
             if member.isdir():
                 target.mkdir(parents=True, exist_ok=True)

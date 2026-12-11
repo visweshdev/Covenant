@@ -12,19 +12,18 @@
 from __future__ import annotations
 
 import os
+import posixpath
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import posixpath
-
 import yaml
 
 from . import policy
+from .events import Effect
 from .feedback import ViolationReport
 from .ir import ClauseKind, Covenant, OnViolation
 from .monitors.effects import EffectMonitor
-from .events import Effect
 from .runtime import PRE_ACTION_CHECKERS, SEMANTIC_VERIFIERS
 from .verifiers.test_gate import run_tests
 
@@ -45,7 +44,7 @@ class CiResult:
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8")
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", check=False)
 
 
 def resolve_base(repo: Path, base: str | None) -> str:
@@ -115,7 +114,7 @@ def run_ci(repo: Path, covenant_path: Path, base: str | None = None, run_test_co
             continue
         try:
             result.reports += verifier(clause, repo, base_sha)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — fail closed on verifier error in CI
             result.reports.append(ViolationReport.for_clause(
                 clause, {"error": f"{type(exc).__name__}: {exc}"}, hints=["The verifier could not run in CI"]))
 
