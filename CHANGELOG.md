@@ -6,6 +6,17 @@
 
 ## Unreleased
 
+- **Release hygiene, type checking, and linting:**
+  - aligned the Python package version (`0.1.3` in `pyproject.toml` and `src/covenant/__init__.py`)
+    with Covenant for VS Code `0.1.3`, updated the release workflow to verify all three version
+    declarations match the tag, and added a version-sync test;
+  - scoped `vscode-extension/tsconfig.json` `typeRoots` to `./node_modules/@types` so ancestor
+    `@types` directories cannot break extension builds or `npm test`;
+  - configured `[tool.ruff]` and `[tool.mypy]` in `pyproject.toml`, resolved all `mypy` and `ruff`
+    diagnostics across `src/`, `tests/`, `scripts/`, and `bench/`, and expanded the CI quality job
+    to enforce full `ruff check` and `mypy`;
+  - fixed a broken anchor link in `docs/faq.md` and refreshed docs and `stats.svg` for the
+    100-repository replay.
 - **Replayed on 50 more real repositories (100 repositories / 2,946 commits total)**
   ([bench/README.md](bench/README.md#replay-on-50-more-real-repositories-100-total)):
   hardened grounding and verifiers across 50 new Python, TypeScript, Go, Rust and Java repos

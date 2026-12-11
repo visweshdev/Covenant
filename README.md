@@ -118,7 +118,7 @@ checkers, including the advisory `llm_review` checker.
 | *"only update requests"*, *"no new dependencies"* | Only allowed packages change, majors stay put |
 | *"only change files in src/"* | The change stays inside the folders you name |
 | *"don't commit secrets"*, *"don't skip tests"* | Keys, tokens and `.env` files; deleted, skipped or `.only` tests |
-| *"keep the change under 200 lines"* | Files and lines changed |
+| *"keep the change under 200 lines"*, *"no files over 5 MB"* | Files changed, lines changed, and per-file size limits |
 | *"no debug prints"*, *"don't silence type errors"* | Leftover breakpoints and logs, plus new type-checker suppressions such as `@ts-ignore` |
 | *"run tests before committing"*, *"push at most once"* | The order and count of the agent's steps |
 | *"never force push"*, *"don't deploy"*, *"never run destructive SQL"* | Refused before they run (16 categories) |
@@ -156,7 +156,7 @@ hook state as defense in depth for cooperative agents. [Safety model](https://gi
 ## Evaluation
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/visweshdev/Covenant/main/docs/assets/stats.svg" width="100%" alt="Six scripted task results, historical replay of 1,446 commits, and a historical Windows fast-hook measurement">
+  <img src="https://raw.githubusercontent.com/visweshdev/Covenant/main/docs/assets/stats.svg" width="100%" alt="Six scripted task results, historical replay of 2,946 commits across 100 repositories, and a historical Windows fast-hook measurement">
 </p>
 
 Claude Code ran live under Covenant on [TinyDB](https://github.com/msiemens/tinydb),

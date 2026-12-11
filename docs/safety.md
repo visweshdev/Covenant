@@ -67,8 +67,9 @@ remote services remain outside the smoke test's scope.
   and SQLite is guarded row by row.
 - **A real-repo CovenantBench with agents:** the replay covers 100 repositories' history, and live
   trials covered 4 with Claude Code; the proposal's 60–200 annotated agent tasks are curation work.
-- **Monorepo-wide API checks:** a monorepo's main package is found, but other packages in it
-  need `entries` set by hand.
+- **Monorepo-wide TypeScript API checks:** Rust workspaces and multi-module Java projects scan
+  their workspace modules automatically, and TypeScript monorepos find the main/core package,
+  but additional TypeScript packages in a monorepo still need `entries` set by hand.
 
 Found a way around Covenant? Please report it privately; see [SECURITY.md](../SECURITY.md).
 

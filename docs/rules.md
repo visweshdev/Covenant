@@ -76,8 +76,9 @@ The source checkers recognize several common compatible changes.
 - **Rust:** dropping trait bounds (in `where` clauses or inline generics); non-ABI attributes
   (`#[inline]`, `#[track_caller]`, `#[must_use]`, `#[deprecated]`); `#[doc(hidden)]` items aren't API.
 - **TypeScript:** a required parameter that became optional, new optional parameters, parameter
-  union widening (`T` → `T | U`), return intersection narrowing (`R` → `R & Extra`), additive
-  optional fields on exported object type aliases; `_private` and `#private` members aren't API.
+  union widening (`T` → `T | U`) and array widening (`T[]` → `readonly T[]` / `ReadonlyArray<T>` /
+  `Iterable<T>`), return intersection narrowing (`R` → `R & Extra`), additive optional fields on
+  exported object type aliases; `_private` and `#private` members aren't API.
 
 The checkers look for changes such as removed names, reordered parameters, new required
 parameters and narrower accepted types. They were refined using historical replays of
