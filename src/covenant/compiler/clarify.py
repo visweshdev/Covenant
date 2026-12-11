@@ -52,7 +52,7 @@ def _size(path: Path) -> tuple[int, int]:
     return files, total
 
 
-def _human(n: int) -> str:
+def _human(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB"):
         if n < 1024:
             return f"{n:.0f} {unit}"
@@ -110,7 +110,7 @@ def private_module_questions(clause: Clause, repo: Path) -> list[Question]:
         hits = [d for d in docs if dotted in d.read_text(encoding="utf-8", errors="ignore")]
         if not hits:
             continue
-        names = len(re.findall(r"^(?:def|class|async def)\s+[A-Za-z]", module.read_text(encoding="utf-8", errors="ignore"), re.M))
+        names = len(re.findall(r"^(?:def|class|async def)\s+[A-Za-z]", module.read_text(encoding="utf-8", errors="ignore"), re.MULTILINE))
 
         def include(c: Clause, dotted: str = dotted) -> None:
             c.params.setdefault("extra_modules", []).append(dotted)

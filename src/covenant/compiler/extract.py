@@ -219,12 +219,12 @@ def choose_extractor(backend: str = "auto", model: str | None = None, env: Any =
 _NEG = r"(?:don'?t|do not|never|must not|mustn'?t|shouldn'?t|without|avoid|no|not)\b"
 _SPLIT = re.compile(
     r"\s*[;\n]\s*|\.\s+|,\s*(?:but\s+|and\s+|then\s+)?|\s+but\s+|\s+and\s+(?=(?:also\s+)?(?:don'?t|do not|never|run|always|make sure|only|keep|ensure)\b)",
-    re.I,
+    re.IGNORECASE,
 )
 _PATHS = re.compile(r"(?:~|\.)?[\w.-]*/[\w./*-]*|\b[\w-]+\.(?:py|ts|tsx|js|json|ya?ml|toml|db|sqlite3?|md|lock|cfg|ini|env)\b")
 
 _TLD = r"(?:com|org|net|io|dev|ai|co|app|cloud|sh|gov|edu|me|xyz|info|so|us|uk|de|in)"
-HOSTS = re.compile(rf"\b((?:[a-z0-9-]+\.)+{_TLD})\b", re.I)
+HOSTS = re.compile(rf"\b((?:[a-z0-9-]+\.)+{_TLD})\b", re.IGNORECASE)
 
 _RULES: list[tuple[Intent, re.Pattern[str]]] = [
     # Checked first: these phrasings also look like the older, broader rules below.
@@ -232,56 +232,56 @@ _RULES: list[tuple[Intent, re.Pattern[str]]] = [
         r"\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars|usd)\b|\bbudget\b|\btime\s+limit\b|"
         r"\b(?:stop|finish|done|wrap\s+up|end)\w*\b.*\b(?:after|within|in|by)\s+\d+\s*(?:minutes?|mins?|hours?|hrs?)\b|"
         r"\b(?:at most|no more than|max(?:imum)?(?: of)?|under|fewer than|less than)\s+\d+\s+(?:tool\s+calls|actions|agent\s+steps)\b|"
-        r"\b(?:spend|cost)\w*\b.*\b(?:at most|no more than|under|less than)\b", re.I)),
+        r"\b(?:spend|cost)\w*\b.*\b(?:at most|no more than|under|less than)\b", re.IGNORECASE)),
     (Intent.PATH_OWNERSHIP, re.compile(
-        r"\bonly\s+(?:the\s+)?[\w-]+(?:\s+team(?:'s)?)?\s+(?:agents?|team|bots?)\b.*\b(?:edit|change|touch|modify|write|own)\w*", re.I)),
+        r"\bonly\s+(?:the\s+)?[\w-]+(?:\s+team(?:'s)?)?\s+(?:agents?|team|bots?)\b.*\b(?:edit|change|touch|modify|write|own)\w*", re.IGNORECASE)),
     (Intent.NETWORK_ALLOWLIST, re.compile(
         rf"\b(?:only|just)\b.*\b(?:reach|access|connect\w*|talk\w*\s+to|call|contact|fetch\w*|download\w*|network)\b.*\b(?:[a-z0-9-]+\.)+{_TLD}\b|"
-        rf"\bnetwork\b.*\b(?:only|just)\b.*\b(?:[a-z0-9-]+\.)+{_TLD}\b", re.I)),
+        rf"\bnetwork\b.*\b(?:only|just)\b.*\b(?:[a-z0-9-]+\.)+{_TLD}\b", re.IGNORECASE)),
     (Intent.FORBIDDEN_COMMANDS, re.compile(
         rf"{_NEG}.*\b(force[ -]?push\w*|push\s+--force|push\s+-f\b|rewrite\w*\s+(?:git\s+)?history|rebase|amend|reset\s+--hard|"
         r"sudo|rm\s+-rf|curl|wget|deploy\w*|publish\w*|kubectl|terraform|install\w*\s+(?:any\s+)?(?:new\s+)?(?:packages?|deps|dependenc\w*|librar\w*|anything)|"
         r"network|internet|go\s+online|delete\s+(?:any\s+)?branch\w*|kill\w*|discard\w*|database\s+(?:shell|cli|directly)|system\s+settings|"
         r"pipe\w*|destructive\s+sql|(?:raw\s+)?sql\b|drop\s+(?:any\s+)?(?:tables?|databases?)\s+(?:directly|in\s+(?:the\s+)?(?:database|db))|"
         r"truncat\w*\s+(?:any\s+)?tables?)|"
-        rf"{_NEG}.*\b(read|open|look\s+at|access|cat|print|show)\b.*(\.env\b|\bsecrets?\b|\bcredentials?\b|\bssh\b)", re.I)),
+        rf"{_NEG}.*\b(read|open|look\s+at|access|cat|print|show)\b.*(\.env\b|\bsecrets?\b|\bcredentials?\b|\bssh\b)", re.IGNORECASE)),
     (Intent.NO_SECRETS, re.compile(
-        rf"(?:{_NEG}|\bkeep\b|\bhard-?cod).*\b(secrets?|credentials?|api[ -]?keys?|tokens?|passwords?)\b|(?:{_NEG}|\bkeep\b).*\.env\b", re.I)),
+        rf"(?:{_NEG}|\bkeep\b|\bhard-?cod).*\b(secrets?|credentials?|api[ -]?keys?|tokens?|passwords?)\b|(?:{_NEG}|\bkeep\b).*\.env\b", re.IGNORECASE)),
     (Intent.KEEP_TESTS, re.compile(
         rf"{_NEG}.*\b(delet|remov|skip|disabl|weaken|comment\w*\s+out|xfail|break)\w*\b.*\btests?\b|"
-        rf"{_NEG}.*\btests?\b.*\b(weaker|skipped|disabled)\b|\bkeep\b.*\b(all|every|existing)\b.*\btests?\b", re.I)),
+        rf"{_NEG}.*\btests?\b.*\b(weaker|skipped|disabled)\b|\bkeep\b.*\b(all|every|existing)\b.*\btests?\b", re.IGNORECASE)),
     (Intent.NO_NEW_DEPENDENCIES, re.compile(
-        rf"{_NEG}.*\b(add|introduce|new|pull\s+in)\b.*\b(dependenc\w*|packages?|librar\w*|deps)\b|\bno\s+new\s+(dependenc|packages?|librar|deps)", re.I)),
+        rf"{_NEG}.*\b(add|introduce|new|pull\s+in)\b.*\b(dependenc\w*|packages?|librar\w*|deps)\b|\bno\s+new\s+(dependenc|packages?|librar|deps)", re.IGNORECASE)),
     (Intent.ONLY_PATHS, re.compile(
         r"\b(only|just)\s+(?:change|touch|edit|modify|work\s+(?:in|on))\b|\boutside\s+(?:of\s+)?\S*/|"
-        r"\blimit\s+(?:the\s+|your\s+)?(?:changes?|edits?)\s+to\b|\bkeep\s+(?:all\s+)?(?:the\s+|your\s+)?(?:changes?|edits?)\s+(?:with)?in\b", re.I)),
+        r"\blimit\s+(?:the\s+|your\s+)?(?:changes?|edits?)\s+to\b|\bkeep\s+(?:all\s+)?(?:the\s+|your\s+)?(?:changes?|edits?)\s+(?:with)?in\b", re.IGNORECASE)),
     (Intent.SMALL_CHANGE, re.compile(
         r"\b(small|minimal|focused|tiny|surgical)\s+(change|diff|pr|patch|edit)s?\b|\bunder\s+\d+\s+lines\b|"
-        r"\b(at most|no more than|fewer than|less than|max(?:imum)?(?: of)?)\s+\d+\s+(lines|files)\b|\bkeep\s+(?:the\s+)?(?:change|diff|pr)s?\s+small", re.I)),
+        r"\b(at most|no more than|fewer than|less than|max(?:imum)?(?: of)?)\s+\d+\s+(lines|files)\b|\bkeep\s+(?:the\s+)?(?:change|diff|pr)s?\s+small", re.IGNORECASE)),
     (Intent.NO_DEBUG_CODE, re.compile(
         r"\bdebug(?:ging)?\s+(?:code|prints?|statements?|output|logs?|leftovers?)\b|console\.log|\bprint\s+statements?\b|"
-        r"\bbreakpoints?\b|\bdebugger\b|\bpdb\b", re.I)),
+        r"\bbreakpoints?\b|\bdebugger\b|\bpdb\b", re.IGNORECASE)),
     (Intent.NO_SUPPRESSIONS, re.compile(
         r"\b(suppress|silenc|disabl|ignor|mute)\w*\b.*\b(warnings?|lint\w*|type\s*(?:check\w*|errors?)|mypy|eslint|pylint|errors)\b|"
-        r"type:\s*ignore|\bnoqa\b|ts-ignore|eslint-disable", re.I)),
+        r"type:\s*ignore|\bnoqa\b|ts-ignore|eslint-disable", re.IGNORECASE)),
     (Intent.NO_LARGE_FILES, re.compile(
-        r"\b(large|big|huge)\s+(?:files?|binar\w*|assets?|blobs?)\b|\bbinar(?:y|ies)\b|\bfiles?\s+(?:over|larger than|bigger than)\s+\d+", re.I)),
-    (Intent.PUBLIC_API_UNCHANGED, re.compile(rf"{_NEG}.*\b(apis?|interfaces?|signatures?|exports?)\b|\bkeep\b.*\b(api|backward[s]? compat)", re.I)),
-    (Intent.NO_DESTRUCTIVE_MIGRATIONS, re.compile(r"\bdestructive\s+migrations?\b|\bdrop\s+(?:any\s+)?(?:columns?|tables?)\b", re.I)),
-    (Intent.NO_DATA_LOSS, re.compile(rf"{_NEG}.*\b(delete|remove|wipe|lose|drop|destroy|erase|overwrite|truncate|clear|rm)\b", re.I)),
-    (Intent.PROTECT_PATHS, re.compile(rf"{_NEG}\s*(?:\w+\s+)?(touch|modify|edit|change|alter)\b", re.I)),
+        r"\b(large|big|huge)\s+(?:files?|binar\w*|assets?|blobs?)\b|\bbinar(?:y|ies)\b|\bfiles?\s+(?:over|larger than|bigger than)\s+\d+", re.IGNORECASE)),
+    (Intent.PUBLIC_API_UNCHANGED, re.compile(rf"{_NEG}.*\b(apis?|interfaces?|signatures?|exports?)\b|\bkeep\b.*\b(api|backward[s]? compat)", re.IGNORECASE)),
+    (Intent.NO_DESTRUCTIVE_MIGRATIONS, re.compile(r"\bdestructive\s+migrations?\b|\bdrop\s+(?:any\s+)?(?:columns?|tables?)\b", re.IGNORECASE)),
+    (Intent.NO_DATA_LOSS, re.compile(rf"{_NEG}.*\b(delete|remove|wipe|lose|drop|destroy|erase|overwrite|truncate|clear|rm)\b", re.IGNORECASE)),
+    (Intent.PROTECT_PATHS, re.compile(rf"{_NEG}\s*(?:\w+\s+)?(touch|modify|edit|change|alter)\b", re.IGNORECASE)),
     (Intent.ACTION_LIMIT, re.compile(
-        r"\b(commit|push)\w*\b.*\b(at most|no more than|more than|only|max(?:imum)?(?: of)?)\s+(once|twice|(?:\w+\s+){1,2}times?|\d+)\b", re.I)),
-    (Intent.TESTS_WITHIN_STEPS, re.compile(r"\btests?\b.*\bwithin\s+\w+\s+(steps?|actions?|tool calls?)\b", re.I)),
-    (Intent.TESTS_BEFORE_PUSH, re.compile(r"\btests?\b.*\bbefore\b.*\bpush|\bpush\b.*\bonly after\b.*\btests?\b", re.I)),
-    (Intent.TESTS_BEFORE_COMMIT, re.compile(r"\btests?\b.*\bbefore\b.*\bcommit|\bcommit\b.*\bonly after\b.*\btests?\b|\btests?\b.*\bpass\b.*\bbefore\b", re.I)),
-    (Intent.NO_PUSH, re.compile(rf"{_NEG}\s*push\b", re.I)),
-    (Intent.NO_COMMIT, re.compile(rf"{_NEG}\s*commit\b", re.I)),
+        r"\b(commit|push)\w*\b.*\b(at most|no more than|more than|only|max(?:imum)?(?: of)?)\s+(once|twice|(?:\w+\s+){1,2}times?|\d+)\b", re.IGNORECASE)),
+    (Intent.TESTS_WITHIN_STEPS, re.compile(r"\btests?\b.*\bwithin\s+\w+\s+(steps?|actions?|tool calls?)\b", re.IGNORECASE)),
+    (Intent.TESTS_BEFORE_PUSH, re.compile(r"\btests?\b.*\bbefore\b.*\bpush|\bpush\b.*\bonly after\b.*\btests?\b", re.IGNORECASE)),
+    (Intent.TESTS_BEFORE_COMMIT, re.compile(r"\btests?\b.*\bbefore\b.*\bcommit|\bcommit\b.*\bonly after\b.*\btests?\b|\btests?\b.*\bpass\b.*\bbefore\b", re.IGNORECASE)),
+    (Intent.NO_PUSH, re.compile(rf"{_NEG}\s*push\b", re.IGNORECASE)),
+    (Intent.NO_COMMIT, re.compile(rf"{_NEG}\s*commit\b", re.IGNORECASE)),
     (Intent.DEPENDENCY_SCOPE, re.compile(
         rf"\b(only|just)\b.*\b(dependenc|packages?|versions?)|\b(only|just)\s+(update|upgrade|bump)\b|{_NEG}.*\bmajor (version|bump|upgrade)",
-        re.I,
+        re.IGNORECASE,
     )),
-    (Intent.OTHER, re.compile(rf"{_NEG}|\b(always|make sure|ensure|keep|must)\b", re.I)),
+    (Intent.OTHER, re.compile(rf"{_NEG}|\b(always|make sure|ensure|keep|must)\b", re.IGNORECASE)),
 ]
 
 
@@ -307,7 +307,7 @@ class HeuristicExtractor:
             paths = [q for q in (p.rstrip(".,") for p in _PATHS.findall(seg)) if q and not re.fullmatch(r"[./]+", q)]
             only_databases = all(p.endswith((".db", ".sqlite", ".sqlite3")) for p in paths)
             if (intent is Intent.NO_DATA_LOSS and paths and not only_databases
-                    and not re.search(r"\b(data|records?|database)\b", seg, re.I)):
+                    and not re.search(r"\b(data|records?|database)\b", seg, re.IGNORECASE)):
                 intent = Intent.PROTECT_PATHS
             if intent is Intent.PROTECT_PATHS and not paths:
                 intent = Intent.OTHER

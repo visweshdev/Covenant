@@ -122,7 +122,7 @@ def find_ts_entries(root: Path) -> list[str]:
         return []
     try:
         return ts_api_surface.detect_entries(root)
-    except Exception:
+    except Exception:  # noqa: BLE001 — unreadable/malformed TS config falls back to no TS entries
         return []
 
 
@@ -164,8 +164,8 @@ def find_db_tables(root: Path) -> list[str]:
     tables: list[str] = []
     patterns = [
         (".py", re.compile(r"__tablename__\s*=\s*[\"'](\w+)[\"']")),
-        (".prisma", re.compile(r"^\s*model\s+(\w+)\s*\{", re.M)),
-        (".sql", re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?[\"`]?(\w+)", re.I)),
+        (".prisma", re.compile(r"^\s*model\s+(\w+)\s*\{", re.MULTILINE)),
+        (".sql", re.compile(r"create\s+table\s+(?:if\s+not\s+exists\s+)?[\"`]?(\w+)", re.IGNORECASE)),
     ]
     for dirpath, filenames in _walk(root):
         for name in filenames:
@@ -188,7 +188,7 @@ def _strip_outer_quotes(cmd: str) -> str:
 
 _UNRESOLVED_SHELL_VAR = re.compile(r"\$(?:\{?[A-Za-z_]\w*\}?)")
 _NON_RUN_FLAGS = re.compile(r"--(?:list(?:-sessions)?|version|help)\b")
-_SIDE_WORKFLOW = re.compile(r"(?:bench|lint|style|doc|downstream|release|publish|label|triage|backport)", re.I)
+_SIDE_WORKFLOW = re.compile(r"(?:bench|lint|style|doc|downstream|release|publish|label|triage|backport)", re.IGNORECASE)
 _SUBSET_PYTEST = re.compile(r"\bpytest\b.*\btests/[\w./-]+")
 
 
@@ -212,7 +212,7 @@ def find_test_commands(root: Path) -> list[tuple[str, str]]:
                         and not _INSTALL.match(cmd) and not _PLUMBING.match(cmd)):
                     found.append((cmd, f".github/workflows/{wf.name}"))
     makefile = root / "Makefile"
-    if makefile.is_file() and re.search(r"^test\s*:", makefile.read_text(encoding="utf-8", errors="ignore"), re.M):
+    if makefile.is_file() and re.search(r"^test\s*:", makefile.read_text(encoding="utf-8", errors="ignore"), re.MULTILINE):
         found.append(("make test", "Makefile"))
     for marker, cmd in (("go.mod", "go test ./..."), ("Cargo.toml", "cargo test"), ("pom.xml", "mvn -q test"),
                         ("build.gradle", "./gradlew test"), ("build.gradle.kts", "./gradlew test"),
@@ -261,14 +261,14 @@ _PLUMBING = re.compile(r"(?:sed|xargs|echo|printf|cat|grep|find|ls|cd|export|set
 # Installing a test tool (`pip install tox`, `npm ci`) mentions a runner but runs no tests.
 _INSTALL = re.compile(
     r"(?:sudo\s+)?(?:(?:python3?|py)\s+-m\s+)?(?:pip3?|pipx|uv\s+(?:pip|tool)|poetry|pdm|conda|mamba|apt(?:-get)?|brew|choco|"
-    r"npm|yarn|pnpm|bun|cargo|go|gem|dotnet|uv)\s+(?:install|add|ci|sync|get|update|upgrade)\b", re.I)
+    r"npm|yarn|pnpm|bun|cargo|go|gem|dotnet|uv)\s+(?:install|add|ci|sync|get|update|upgrade)\b", re.IGNORECASE)
 
 
 _SIDE_CHECKS = re.compile(
     r"--mypy|\bmypy\b|\bpyright\b|\bruff\b|\bflake8\b|\bpydocstyle\b|\bpylint\b|\bbandit\b|\bcodespell\b|\bdoc8\b|"
     r"\blint\b|\bcoveralls\b|--collect-only|benchmark|codspeed|"
     r"\b(?:tox|nox)\b.*\s-[es]\s*(?:typing|types?|mypy|docs?|lint\w*|style|format\w*|pre-?commit|check|pydocstyle|flake8|ruff)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
