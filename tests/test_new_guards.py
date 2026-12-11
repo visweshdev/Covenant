@@ -1,9 +1,10 @@
 """SQL, network allowlist, path ownership and budget rules, and rule packs."""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
+from conftest import git
 
 from covenant import packs
 from covenant.compiler.extract import HeuristicExtractor
@@ -13,8 +14,6 @@ from covenant.ir import Clause, ClauseKind, Covenant, Goal
 from covenant.runtime import Runtime
 from covenant.validate import validate
 from covenant.verifiers import budget, command_guard, network, ownership, sql_guard
-
-from conftest import git
 
 
 def clause(checker, kind=ClauseKind.EFFECT_PROHIBITION, **params):
@@ -134,7 +133,7 @@ def test_ownership_in_the_hook_and_at_commit(mylib_repo):
 # ----- budget ----------------------------------------------------------------------------
 
 def test_budget_time_actions_and_cost(tmp_path):
-    started = (datetime.now(timezone.utc) - timedelta(minutes=30)).isoformat()
+    started = (datetime.now(UTC) - timedelta(minutes=30)).isoformat()
     assert budget.check(clause("budget", max_minutes=20), started, 0)[0].evidence["limit"] == "time"
     assert budget.check(clause("budget", max_minutes=60), started, 0) == []
     assert budget.check(clause("budget", max_actions=5), started, 5)

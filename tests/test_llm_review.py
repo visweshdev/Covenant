@@ -3,14 +3,14 @@
 import json
 from types import SimpleNamespace
 
+from conftest import git
+
 from covenant.compiler.extract import HeuristicExtractor
 from covenant.compiler.pipeline import compile_instruction
 from covenant.events import Commit
 from covenant.ir import ClauseStatus, OnViolation
 from covenant.runtime import Runtime
 from covenant.verifiers import llm_review
-
-from conftest import git
 
 
 def fake(verdicts, calls):

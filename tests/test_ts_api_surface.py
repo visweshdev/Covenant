@@ -5,11 +5,10 @@ import shutil
 import subprocess
 
 import pytest
+from conftest import git
 
 from covenant.ir import Clause
 from covenant.verifiers import ts_api_surface
-
-from conftest import git
 
 
 def _typescript_available() -> bool:
@@ -17,7 +16,7 @@ def _typescript_available() -> bool:
         return False
     if os.environ.get("COVENANT_TYPESCRIPT"):
         return True
-    return subprocess.run(["node", "-e", "require.resolve('typescript')"], capture_output=True).returncode == 0
+    return subprocess.run(["node", "-e", "require.resolve('typescript')"], capture_output=True, check=False).returncode == 0
 
 
 pytestmark = pytest.mark.skipif(not _typescript_available(), reason="node + typescript not available")
