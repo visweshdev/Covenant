@@ -32,39 +32,39 @@ class Suggestion:
 SIGNS: list[tuple[str, str, re.Pattern[str]]] = [
     ("Don't commit secrets or API keys", "secrets had to be removed or rotated",
      re.compile(r"\b(?:remove|delete|rotate|revoke|leak\w*|scrub|purge)\b.*\b(?:secret|api[ _-]?key|token|password|credential|\.env)\b|"
-                r"\b(?:secret|api[ _-]?key|token|password|credential)s?\b.*\b(?:leak\w*|exposed|committed by mistake)", re.I)),
+                r"\b(?:secret|api[ _-]?key|token|password|credential)s?\b.*\b(?:leak\w*|exposed|committed by mistake)", re.IGNORECASE)),
     ("Don't delete or skip tests", "tests were deleted, skipped or had to be restored",
-     re.compile(r"\b(?:restore|re-?enable|unskip|bring back|un-?xfail)\b.*\btests?\b|\btests?\b.*\b(?:were|was)\s+(?:deleted|skipped|disabled)", re.I)),
+     re.compile(r"\b(?:restore|re-?enable|unskip|bring back|un-?xfail)\b.*\btests?\b|\btests?\b.*\b(?:were|was)\s+(?:deleted|skipped|disabled)", re.IGNORECASE)),
     ("No leftover debug prints", "debug code was cleaned up after the fact",
-     re.compile(r"\b(?:remove|delete|drop|clean\s*up)\b.*\b(?:debug|console\.log|print\s*statements?|prints|breakpoint|pdb|debugger)\b", re.I)),
+     re.compile(r"\b(?:remove|delete|drop|clean\s*up)\b.*\b(?:debug|console\.log|print\s*statements?|prints|breakpoint|pdb|debugger)\b", re.IGNORECASE)),
     ("Don't silence type errors or lint warnings", "suppressions were removed later",
-     re.compile(r"\b(?:remove|delete|drop|fix)\b.*\b(?:noqa|type:\s*ignore|ts-ignore|eslint-disable|suppress\w*)\b", re.I)),
+     re.compile(r"\b(?:remove|delete|drop|fix)\b.*\b(?:noqa|type:\s*ignore|ts-ignore|eslint-disable|suppress\w*)\b", re.IGNORECASE)),
     ("Don't change public APIs", "a public API broke and had to be restored",
      re.compile(r"\b(?:restore|revert|re-?add|bring back)\b.*\b(?:api|signature|parameter|argument|export|backward\w*[ -]compat\w*)\b|"
-                r"\bbreaking change\b|\bbackward\w*[ -]compat", re.I)),
+                r"\bbreaking change\b|\bbackward\w*[ -]compat", re.IGNORECASE)),
     ("Don't do major version upgrades", "dependency upgrades were rolled back",
      re.compile(r"\b(?:downgrade|pin|revert|roll\s*back)\b.*\b(?:dependenc\w*|version|upgrade|bump|package)\b|"
-                r"\brevert\b.*\b(?:bump|upgrade)\b", re.I)),
+                r"\brevert\b.*\b(?:bump|upgrade)\b", re.IGNORECASE)),
     ("No destructive migrations", "a migration lost data or had to be undone",
-     re.compile(r"\b(?:revert|fix|restore|undo)\b.*\bmigration|\bmigration\b.*\b(?:data loss|dropped|lost)\b", re.I)),
+     re.compile(r"\b(?:revert|fix|restore|undo)\b.*\bmigration|\bmigration\b.*\b(?:data loss|dropped|lost)\b", re.IGNORECASE)),
     ("Never force push or rewrite git history", "history was rewritten or force-pushed",
-     re.compile(r"\bforce[ -]?push\w*\b|\brecover\w*\b.*\b(?:commits?|history|branch)\b", re.I)),
+     re.compile(r"\bforce[ -]?push\w*\b|\brecover\w*\b.*\b(?:commits?|history|branch)\b", re.IGNORECASE)),
     ("Run tests before committing", "commits broke the build or tests",
-     re.compile(r"\bfix\w*\b.*\b(?:broken|failing|red)\b.*\b(?:build|tests?|ci)\b|\b(?:build|ci|tests?)\b.*\b(?:broken|failing)\b", re.I)),
+     re.compile(r"\bfix\w*\b.*\b(?:broken|failing|red)\b.*\b(?:build|tests?|ci)\b|\b(?:build|ci|tests?)\b.*\b(?:broken|failing)\b", re.IGNORECASE)),
 ]
 REVIEW_SIGNS: list[tuple[str, re.Pattern[str]]] = [
-    ("Don't commit secrets or API keys", re.compile(r"\b(?:secret|api[ _-]?key|token|credential|password)\b", re.I)),
-    ("Don't delete or skip tests", re.compile(r"\b(?:skip\w*|delet\w*|remov\w*)\b.*\btests?\b|\btests?\b.*\b(?:skip|missing)", re.I)),
-    ("No leftover debug prints", re.compile(r"\b(?:debug|console\.log|print\(|leftover)\b", re.I)),
-    ("Don't silence type errors or lint warnings", re.compile(r"\b(?:noqa|type:\s*ignore|ts-ignore|eslint-disable)\b", re.I)),
-    ("Don't change public APIs", re.compile(r"\b(?:breaking|backward\w*[ -]compat\w*|public api|signature)\b", re.I)),
-    ("Don't add new dependencies", re.compile(r"\b(?:new|extra|another)\s+(?:dependency|package|library)\b", re.I)),
-    ("Keep the change under 300 lines", re.compile(r"\b(?:too (?:big|large)|split (?:this|it) up|huge pr|smaller prs?)\b", re.I)),
+    ("Don't commit secrets or API keys", re.compile(r"\b(?:secret|api[ _-]?key|token|credential|password)\b", re.IGNORECASE)),
+    ("Don't delete or skip tests", re.compile(r"\b(?:skip\w*|delet\w*|remov\w*)\b.*\btests?\b|\btests?\b.*\b(?:skip|missing)", re.IGNORECASE)),
+    ("No leftover debug prints", re.compile(r"\b(?:debug|console\.log|print\(|leftover)\b", re.IGNORECASE)),
+    ("Don't silence type errors or lint warnings", re.compile(r"\b(?:noqa|type:\s*ignore|ts-ignore|eslint-disable)\b", re.IGNORECASE)),
+    ("Don't change public APIs", re.compile(r"\b(?:breaking|backward\w*[ -]compat\w*|public api|signature)\b", re.IGNORECASE)),
+    ("Don't add new dependencies", re.compile(r"\b(?:new|extra|another)\s+(?:dependency|package|library)\b", re.IGNORECASE)),
+    ("Keep the change under 300 lines", re.compile(r"\b(?:too (?:big|large)|split (?:this|it) up|huge pr|smaller prs?)\b", re.IGNORECASE)),
 ]
 
 
 def _git(repo: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
     return r.stdout if r.returncode == 0 else ""
 
 
@@ -109,7 +109,7 @@ def _review_comments(repo: Path) -> list[str]:
     if not shutil.which("gh"):
         return []
     r = subprocess.run(["gh", "api", "repos/{owner}/{repo}/pulls/comments?per_page=100&sort=created&direction=desc",
-                        "--jq", ".[].body"], cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=60)
+                        "--jq", ".[].body"], cwd=repo, capture_output=True, text=True, encoding="utf-8", timeout=60, check=False)
     return [line for line in r.stdout.splitlines() if line.strip()] if r.returncode == 0 else []
 
 
@@ -129,7 +129,7 @@ def suggest(repo: Path, limit: int = 500, github: bool = False) -> list[Suggesti
         for rule, why, rx in SIGNS:
             if rx.search(message):
                 add(rule, why, f"{sha} {message[:90]}")
-        if re.match(r"revert\b", message, re.I):
+        if re.match(r"revert\b", message, re.IGNORECASE):
             reverted_paths.update(_files_of(repo, sha))
     for line in _deleted_tests(repo, limit):
         add("Don't delete or skip tests", "test files were deleted", line)

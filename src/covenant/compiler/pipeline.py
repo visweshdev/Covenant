@@ -127,7 +127,7 @@ def compile_instruction(
             q.resolve(clause, q.default, "not asked; conservative default")
             result_defaulted.append(q)
 
-    goal_paths = [p for p in re.findall(r"[\w.-]+/[\w./*-]*|\b[\w-]+\.(?:toml|lock|json|ya?ml|txt|cfg)\b", extraction.goal_span)]
+    goal_paths = re.findall(r"[\w.-]+/[\w./*-]*|\b[\w-]+\.(?:toml|lock|json|ya?ml|txt|cfg)\b", extraction.goal_span)
     if chosen:
         instruction += "".join(f"\n[rule pack {p.name}] {p.text}" for p in chosen)
     covenant = Covenant(

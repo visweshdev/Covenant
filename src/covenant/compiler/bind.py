@@ -12,16 +12,16 @@ TESTS_BEFORE = "G({action} -> (!edit S test_pass))"
 TESTS_WITHIN = "G(!(!test S[>={n}] edit))"
 
 _NUMBER_WORDS = {w: i for i, w in enumerate(
-    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+    ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"])}
 
 
 def _count(span: str, unit: str = "") -> int | None:
     """The number in phrases like "at most twice", "no more than 3 times", "within five steps"."""
-    if not unit and re.search(r"\bonce\b", span, re.I):
+    if not unit and re.search(r"\bonce\b", span, re.IGNORECASE):
         return 1
-    if not unit and re.search(r"\btwice\b", span, re.I):
+    if not unit and re.search(r"\btwice\b", span, re.IGNORECASE):
         return 2
-    m = re.search(rf"\b(\d+|{'|'.join(_NUMBER_WORDS)})\s+{unit or 'times?'}", span, re.I)
+    m = re.search(rf"\b(\d+|{'|'.join(_NUMBER_WORDS)})\s+{unit or 'times?'}", span, re.IGNORECASE)
     if not m:
         return None
     word = m.group(1).lower()
@@ -91,7 +91,7 @@ class Binder:
                 status, confidence = ClauseStatus.PENDING_CLARIFICATION, 0.4
                 assumptions.append("no size given; 10 files / 300 lines is a placeholder to confirm")
         elif intent is Intent.NO_DEBUG_CODE:
-            if re.search(r"\bprint", span, re.I):
+            if re.search(r"\bprint", span, re.IGNORECASE):
                 params["include_print"] = True
         elif intent is Intent.NO_LARGE_FILES:
             mb, kb = _numbers(span, r"mb\b"), _numbers(span, r"kb\b")
@@ -117,7 +117,7 @@ class Binder:
             out = []
             for pkg in facts.python_packages:
                 where = f"{pkg.root}/{pkg.name}" if pkg.root else pkg.name
-                params = {"language": "python", "package": pkg.name, "baseline": "HEAD", "allow_additive": True}
+                params: dict = {"language": "python", "package": pkg.name, "baseline": "HEAD", "allow_additive": True}
                 if pkg.root:
                     params["root"] = pkg.root
                 out.append(Clause(
@@ -161,7 +161,7 @@ class Binder:
                 paths = [p for p in paths if p not in databases]
             deny = ["delete", "truncate", "overwrite"] + (["rename"] if intent is Intent.PROTECT_PATHS else [])
             if paths or tables:
-                params: dict = {"deny": deny, "paths": paths}
+                params = {"deny": deny, "paths": paths}
                 if databases and paths:
                     params["exclude"] = [f"{d}{s}" for d in databases for s in ("", "-journal", "-wal", "-shm")]
                 if tables:
@@ -208,7 +208,7 @@ class Binder:
             )]
 
         if intent is Intent.ACTION_LIMIT:
-            actions = [a for a in ("commit", "push") if re.search(rf"\b{a}", c.source_span, re.I)] or ["push"]
+            actions = [a for a in ("commit", "push") if re.search(rf"\b{a}", c.source_span, re.IGNORECASE)] or ["push"]
             n = _count(c.source_span)
             if n is None:
                 return [Clause(
@@ -226,7 +226,7 @@ class Binder:
 
         if intent is Intent.TESTS_WITHIN_STEPS:
             n = _count(c.source_span, r"(?:steps?|actions?|tool calls?)")
-            params: dict = {"formula": TESTS_WITHIN.format(n=n or 3)}
+            params = {"formula": TESTS_WITHIN.format(n=n or 3)}
             if facts.test_commands:
                 params["test_cmd"] = facts.test_commands[0][0]
             if n is None:
@@ -247,7 +247,7 @@ class Binder:
             return [self._diff_rule(c)]
 
         if intent is Intent.FORBIDDEN_COMMANDS:
-            deny = [name for name, rx in COMMAND_WORDS if re.search(rx, c.source_span, re.I)]
+            deny = [name for name, rx in COMMAND_WORDS if re.search(rx, c.source_span, re.IGNORECASE)]
             if not deny:
                 return [self._unenforceable(c, ClauseKind.EFFECT_PROHIBITION, "couldn't tell which commands are meant")]
             return [Clause(
@@ -274,7 +274,7 @@ class Binder:
         if intent is Intent.PATH_OWNERSHIP:
             owner = next((p.split(":", 1)[1].strip().lower() for p in c.paths if p.lower().startswith("owner:")), None)
             if owner is None:
-                m = re.search(r"\bonly\s+(?:the\s+)?([\w-]+)", c.source_span, re.I)
+                m = re.search(r"\bonly\s+(?:the\s+)?([\w-]+)", c.source_span, re.IGNORECASE)
                 owner = m.group(1).lower() if m else None
             paths = [_as_glob(p) for p in c.paths if not p.lower().startswith("owner:") and ("/" in p or "." in p)]
             if not owner or not paths:
@@ -309,7 +309,7 @@ class Binder:
         if intent is Intent.DEPENDENCY_SCOPE:
             names = [p for p in c.paths if "/" not in p and not p.endswith((".toml", ".json", ".txt", ".lock"))]
             names += _named_packages(c.source_span)
-            params = {"baseline": "HEAD", "deny_major": bool(re.search(r"major", c.source_span, re.I)) or not names}
+            params = {"baseline": "HEAD", "deny_major": bool(re.search(r"major", c.source_span, re.IGNORECASE)) or not names}
             if names:
                 params["allow"] = list(dict.fromkeys(names))
             return [Clause(
@@ -363,20 +363,20 @@ CATEGORY_WORDS = {
 }
 
 
-_HOSTS = re.compile(r"(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|co|app|cloud|sh|gov|edu|me|xyz|info|so|us|uk|de|in)", re.I)
+_HOSTS = re.compile(r"(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|ai|co|app|cloud|sh|gov|edu|me|xyz|info|so|us|uk|de|in)", re.IGNORECASE)
 _FILE_SUFFIXES = (".py", ".md", ".ts", ".js", ".json", ".yaml", ".yml", ".toml", ".sh")
 
 
 def _budget(span: str) -> dict:
     params: dict = {}
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?)\b", span, re.I)
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(minutes?|mins?|hours?|hrs?)\b", span, re.IGNORECASE)
     if m:
         n = float(m.group(1)) * (60 if m.group(2).lower().startswith("h") else 1)
         params["max_minutes"] = int(n) if n == int(n) else n
-    m = re.search(r"(\d+)\s+(?:tool\s+calls|actions|agent\s+steps)\b", span, re.I)
+    m = re.search(r"(\d+)\s+(?:tool\s+calls|actions|agent\s+steps)\b", span, re.IGNORECASE)
     if m:
         params["max_actions"] = int(m.group(1))
-    m = re.search(r"\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars|usd)\b", span, re.I)
+    m = re.search(r"\$\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:dollars|usd)\b", span, re.IGNORECASE)
     if m:
         n = float(m.group(1) or m.group(2))
         params["max_cost_usd"] = int(n) if n == int(n) else n
@@ -397,7 +397,7 @@ def suppression_kinds(span: str) -> list[str] | None:
 
 
 def _numbers(span: str, unit: str) -> int | None:
-    m = re.search(rf"(\d[\d,]*)\s*(?:k\s*)?{unit}", span, re.I)
+    m = re.search(rf"(\d[\d,]*)\s*(?:k\s*)?{unit}", span, re.IGNORECASE)
     return int(m.group(1).replace(",", "")) if m else None
 
 
@@ -406,7 +406,7 @@ def _named_packages(span: str) -> list[str]:
     m = re.search(
         r"\b(?:only|just)\s+(?:update|upgrade|bump|change)\s+(?:the\s+)?(.+?)(?:\s+(?:dependenc\w*|packages?))?$",
         span,
-        re.I,
+        re.IGNORECASE,
     )
     if not m:
         return []
