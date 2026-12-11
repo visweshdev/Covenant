@@ -10,7 +10,8 @@
     "noImplicitReturns": true,
     "esModuleInterop": true,
     "sourceMap": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "typeRoots": ["./node_modules/@types"]
   },
   "include": ["src", "test", "test-e2e"]
 }
