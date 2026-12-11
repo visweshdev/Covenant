@@ -3,6 +3,7 @@
 import json
 
 import pytest
+from conftest import git
 
 from covenant.compiler.bind import suppression_kinds
 from covenant.compiler.ground import find_test_commands
@@ -11,8 +12,6 @@ from covenant.verifiers import dependency_diff
 from covenant.verifiers import diff_guard as dg
 from covenant.verifiers.api_surface import compatible
 from covenant.verifiers.ts_api_surface import detect_entries
-
-from conftest import git
 
 
 def write(repo, rel, text):
@@ -252,7 +251,8 @@ def test_rust_tests_folder_is_not_pytest(tmp_path):
 
 # chi, testify: `interface{}` is `any`, and its braces cut the signature short.
 def test_go_interface_braces_and_any():
-    from covenant.verifiers.source_api import go_surface, compatible as src_compatible
+    from covenant.verifiers.source_api import compatible as src_compatible
+    from covenant.verifiers.source_api import go_surface
     before = go_surface({"a.go": "package a\nfunc IsType(t T, expected interface{}, object interface{}, msg ...interface{}) bool {\n\treturn true\n}\n"})
     after = go_surface({"a.go": "package a\nfunc IsType(t T, expected any, object any, msg ...any) bool {\n\treturn true\n}\n"})
     assert before == after
@@ -263,7 +263,8 @@ def test_go_interface_braces_and_any():
 
 # serde_json, log: doc(hidden) items aren't API; dropping a bound accepts more types.
 def test_rust_hidden_items_and_relaxed_bounds():
-    from covenant.verifiers.source_api import rust_surface, compatible as src_compatible
+    from covenant.verifiers.source_api import compatible as src_compatible
+    from covenant.verifiers.source_api import rust_surface
     s = rust_surface({"src/lib.rs": "#[doc(hidden)]\npub fn internal() {}\npub fn api() {}\n"})
     assert "crate::internal" not in s and "crate::api" in s
     assert src_compatible("fn<T>(&T) ->Self where T:Fill + 'static, ", "fn<T>(&T) ->Self where T:Fill, ", "rust")

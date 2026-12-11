@@ -2,9 +2,9 @@
 
 import json
 
-from covenant.bench import replay
-
 from conftest import git
+
+from covenant.bench import replay
 
 
 def test_replay_judges_each_commit_against_rules_compiled_before_them(tmp_path):

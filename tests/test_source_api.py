@@ -2,16 +2,15 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import git
 
 from covenant.compiler.extract import HeuristicExtractor
 from covenant.compiler.pipeline import compile_instruction
 from covenant.ir import Clause
 from covenant.verifiers import source_api
 
-from conftest import git
-
 sys.path.insert(0, str(Path(__file__).parent / "fixtures"))
-import api_samples  # noqa: E402
+import api_samples
 
 MARKERS = {"go": ("go.mod", "module example.com/store\n"), "rust": ("Cargo.toml", '[package]\nname = "doc"\n'),
            "java": ("pom.xml", "<project/>\n")}

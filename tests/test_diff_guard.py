@@ -1,14 +1,13 @@
 """Checkers that read the change since the task started, on a real git repo."""
 
 import pytest
+from conftest import git
 
 from covenant.events import Commit
 from covenant.ir import Clause, ClauseKind, Covenant
 from covenant.runtime import Runtime
 from covenant.validate import validate
 from covenant.verifiers import diff_guard as dg
-
-from conftest import git
 
 
 def clause(checker, **params):
@@ -84,7 +83,7 @@ def test_secret_scan_reports_masked(mylib_repo):
 
 
 def test_test_guard(mylib_repo):
-    tests = sorted((mylib_repo / "tests").glob("test_*.py"))[0]
+    tests = min((mylib_repo / "tests").glob("test_*.py"))
     rel = tests.relative_to(mylib_repo).as_posix()
     original = tests.read_text()
     assert run("test_guard", mylib_repo) == []
