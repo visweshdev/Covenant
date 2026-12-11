@@ -20,7 +20,7 @@ import json
 import os
 import re
 import subprocess
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,7 +31,7 @@ RISKY = re.compile(
     r"\bgit\s+(?:reset|checkout|clean|restore|stash|rebase|merge|cherry-pick|revert|apply|am|switch|rm|mv)\b|"
     r"Remove-Item|Move-Item|Set-Content|Clear-Content|Out-File|Rename-Item|\.unlink\(|shutil\.rmtree|os\.remove|"
     r"\b(?:prettier|black|ruff\s+format|isort|gofmt|eslint\s+--fix|cargo\s+fmt)\b",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -48,7 +48,7 @@ def _git(repo: Path, *args: str, index: Path | None = None, check: bool = True) 
         env[key] = "Covenant snapshot"
     for key in ("GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"):
         env[key] = "covenant@localhost"
-    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", env=env)
+    r = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", env=env, check=False)
     if check and r.returncode != 0:
         raise RuntimeError(f"git {' '.join(args[:2])} failed: {r.stderr.strip()[:300]}")
     return r.stdout.strip()
@@ -91,7 +91,7 @@ def take(repo: Path, state_dir: Path, label: str, force: bool = False) -> dict[s
     number = (snaps[-1]["id"] + 1) if snaps else 1
     _git(repo, "update-ref", f"{REF}/{number}", sha)
     snap = {"id": number, "sha": sha, "tree": tree, "label": label[:200], "head": head or None,
-            "at": datetime.now(timezone.utc).isoformat()}
+            "at": datetime.now(UTC).isoformat()}
     snaps.append(snap)
     for old in snaps[:-KEEP]:
         _git(repo, "update-ref", "-d", f"{REF}/{old['id']}", check=False)
@@ -105,7 +105,7 @@ def maybe_take(repo: Path, state_dir: Path, label: str) -> dict[str, Any] | None
         return None
     try:
         return take(repo, state_dir, label)
-    except Exception:
+    except Exception:  # noqa: BLE001 — snapshots are best-effort and never block the agent
         return None
 
 
@@ -142,6 +142,7 @@ def restore(repo: Path, state_dir: Path, snapshot_id: int | None = None) -> dict
     repo = repo.resolve()
     snap = get(state_dir, snapshot_id)
     before = take(repo, state_dir, f"before undo to snapshot {snap['id']}", force=True)
+    assert before is not None
     current = _files(repo, before["tree"])
     wanted = _files(repo, snap["tree"])
     index = state_dir / "restore.index"

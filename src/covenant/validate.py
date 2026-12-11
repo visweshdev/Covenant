@@ -28,8 +28,8 @@ class Issue:
 def validate(covenant: Covenant, repo_root: Path) -> list[Issue]:
     issues: list[Issue] = []
     for clause in covenant.clauses:
-        def add(level: str, message: str) -> None:
-            issues.append(Issue(clause.id, level, message))
+        def add(level: str, message: str, clause_id: str = clause.id) -> None:
+            issues.append(Issue(clause_id, level, message))
 
         if clause.status is not ClauseStatus.ENFORCED:
             add("warning", f"not enforced (status: {clause.status.value}): {clause.source_span!r}")

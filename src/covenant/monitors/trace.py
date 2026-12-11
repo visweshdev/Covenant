@@ -232,6 +232,7 @@ class TraceMonitor:
             c = [now[k] for k in kids]
             op = node.op
             if op == "atom":
+                assert node.atom is not None
                 v = ATOMS[node.atom](event)
             elif op == "true":
                 v = True
@@ -256,15 +257,19 @@ class TraceMonitor:
             elif op == "S":
                 # Steps back to the b that the chain of a's reaches: the nearest one for
                 # an upper bound, the oldest one for a lower bound.
-                chain = None if first or not c[0] or prev_aux[i] is None else prev_aux[i] + 1
+                prev_val = prev_aux[i]
+                chain = None if first or not c[0] or prev_val is None else prev_val + 1
                 if node.cmp in ("<=", "<"):
                     d = 0 if c[1] else chain
                 else:
                     d = chain if chain is not None else (0 if c[1] else None)
                 aux[i] = d
+                assert node.cmp is not None
                 v = d is not None and _CMP[node.cmp](d, node.n)
             elif op == "#":
-                aux[i] = (0 if first else prev_aux[i]) + int(c[0])
+                prev_count = prev_aux[i]
+                aux[i] = (0 if first or prev_count is None else prev_count) + int(c[0])
+                assert node.cmp is not None
                 v = _CMP[node.cmp](aux[i], node.n)
             else:  # pragma: no cover - parser only builds known ops
                 raise FormulaError(op)

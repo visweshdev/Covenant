@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Annotated, Literal, Union
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 
 def _now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class _Event(BaseModel):
@@ -59,7 +59,7 @@ class Effect(_Event):
     channel: Literal["fs", "db"] = "fs"
 
 
-Event = Annotated[Union[Edit, Run, TestRun, Commit, Push, Effect], Field(discriminator="type")]
+Event = Annotated[Edit | Run | TestRun | Commit | Push | Effect, Field(discriminator="type")]
 EVENT_ADAPTER: TypeAdapter[Event] = TypeAdapter(Event)
 
 # Actions the runtime can still stop because they have not happened yet.

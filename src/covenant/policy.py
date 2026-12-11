@@ -88,7 +88,7 @@ def fetch(url: str, opener: Callable[[str], bytes] | None = None) -> str:
     def download(u: str) -> bytes:
         import urllib.request
 
-        with urllib.request.urlopen(u, timeout=15) as response:  # noqa: S310 (https checked above)
+        with urllib.request.urlopen(u, timeout=15) as response:
             return response.read(MAX_POLICY_BYTES + 1)
 
     try:
@@ -178,7 +178,11 @@ def resolve(covenant: Covenant, read: Reader, base: str, include_machine: bool =
                 "policy rules can't be redefined by a repo (rename the repo's clause)"
             )
     seen: set[str] = set()
-    deduped = [c for c in merged if not (c.id in seen or seen.add(c.id))]
+    deduped = []
+    for c in merged:
+        if c.id not in seen:
+            seen.add(c.id)
+            deduped.append(c)
     return covenant.model_copy(update={"clauses": deduped + list(covenant.clauses), "extends": []}), used
 
 
