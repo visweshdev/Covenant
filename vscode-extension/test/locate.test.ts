@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clauseLine, FileAccess, isReminder, locate, message } from "../src/locate";
+import { clauseLine, FileAccess, isReminder, locate, message, reportDetail } from "../src/locate";
 import type { Report } from "../src/types";
 
 const files: Record<string, string> = {
@@ -88,4 +88,12 @@ test("a used-up action limit says so", () => {
   const r = report({ checker: "trace_monitor", kind: "TemporalObligation", repair_hints: [],
     evidence: { formula: "G(#push <= 1)", counts_so_far: { push: 1 }, edits_since_last_passing_test: [] } });
   assert.match(message(r), /limit reached \(so far: push 1\)/);
+  assert.equal(reportDetail(r), "limit reached (so far: push 1)");
+});
+
+test("reportDetail returns structured detail without clause prefix or fix suffix", () => {
+  const changed = report({ evidence: { symbol: "mylib.parse", before: "a", after: "b" } });
+  assert.equal(reportDetail(changed), "mylib.parse changed: a -> b");
+  const empty = report({ evidence: {} });
+  assert.equal(reportDetail(empty), "");
 });
