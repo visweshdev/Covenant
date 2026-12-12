@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { isReminder, message as reportMessage } from "./locate";
+import { isReminder, message as reportMessage, reportDetail } from "./locate";
 import { starters } from "./prompts";
 import type { Decision, Status } from "./types";
 
@@ -66,17 +66,20 @@ export class Sidebar implements vscode.WebviewViewProvider {
           testCommands: status.test_commands,
           eventCount: status.trace_length,
           startedAt: status.session.started_at,
+          protected: status.protected ?? [],
           recent: status.recent_reports.slice(-8).reverse().map((entry) => ({
             event: entry.event, time: entry.ts, allowed: entry.allowed,
             rules: [...new Set(entry.reports.map((report) => report.violation))],
           })),
-          rules: status.clauses.map(({ id, source_span, status: ruleStatus, checker, on_violation, scope, assumptions, origin }) => ({
-            id, text: source_span, status: ruleStatus ?? "enforced", checker,
+          rules: status.clauses.map(({ id, kind, source_span, status: ruleStatus, checker, on_violation, scope, assumptions, origin }) => ({
+            id, kind, text: source_span, status: ruleStatus ?? "enforced", checker,
             response: on_violation, scope, assumptions, origin, blocks: status.block_counts[id] ?? 0,
           })),
         },
         reports: (preview?.reports ?? []).map((report, index) => ({
-          index, id: report.violation, text: reportMessage(report), reminder: isReminder(report),
+          index, id: report.violation, clause: report.clause, detail: reportDetail(report),
+          hint: report.repair_hints?.[0] ?? "", checker: report.checker, escalated: report.escalated,
+          text: reportMessage(report), reminder: isReminder(report),
         })),
       },
     });
