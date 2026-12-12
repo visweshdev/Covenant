@@ -94,30 +94,41 @@ export function locate(report: Report, files: FileAccess, covenantRel: string): 
   return fallback;
 }
 
-/** One line for the Problems panel. */
-export function message(report: Report): string {
+/** Concise evidence summary for a violation report. */
+export function reportDetail(report: Report): string {
   const ev = report.evidence ?? {};
-  let detail = "";
   if (str(ev.symbol) && (ev.before !== undefined || ev.after !== undefined)) {
-    detail = ev.after === null || ev.after === undefined
+    return ev.after === null || ev.after === undefined
       ? `${ev.symbol} was removed`
       : ev.before === null || ev.before === undefined
         ? `${ev.symbol} was added`
         : `${ev.symbol} changed: ${ev.before} -> ${ev.after}`;
-  } else if (str(ev.operation)) {
-    detail = `${ev.operation}: ${ev.code ?? ""}`;
-  } else if (str(ev.target)) {
-    detail = `${ev.pending ? "changed" : String(ev.op ?? "changed")} ${ev.target}${ev.pending ? " (will be restored at the agent's next step)" : ""}`;
-  } else if (ev.counts_so_far && typeof ev.counts_so_far === "object") {
-    const counts = Object.entries(ev.counts_so_far as Record<string, number>).map(([a, n]) => `${a} ${n}`).join(", ");
-    detail = `limit reached (so far: ${counts})`;
-  } else if (Array.isArray(ev.edits_since_last_passing_test)) {
-    detail = ev.last_passing_test ? "files changed since the last passing test run" : "no passing test run yet";
-  } else if (str(ev.problem)) {
-    detail = `${ev.path}: ${ev.problem}`;
-  } else if (str(ev.error)) {
-    detail = `checker could not run: ${ev.error}`;
   }
+  if (str(ev.operation)) {
+    return `${ev.operation}: ${ev.code ?? ""}`;
+  }
+  if (str(ev.target)) {
+    return `${ev.pending ? "changed" : String(ev.op ?? "changed")} ${ev.target}${ev.pending ? " (will be restored at the agent's next step)" : ""}`;
+  }
+  if (ev.counts_so_far && typeof ev.counts_so_far === "object") {
+    const counts = Object.entries(ev.counts_so_far as Record<string, number>).map(([a, n]) => `${a} ${n}`).join(", ");
+    return `limit reached (so far: ${counts})`;
+  }
+  if (Array.isArray(ev.edits_since_last_passing_test)) {
+    return ev.last_passing_test ? "files changed since the last passing test run" : "no passing test run yet";
+  }
+  if (str(ev.problem)) {
+    return `${ev.path}: ${ev.problem}`;
+  }
+  if (str(ev.error)) {
+    return `checker could not run: ${ev.error}`;
+  }
+  return "";
+}
+
+/** One line for the Problems panel. */
+export function message(report: Report): string {
+  const detail = reportDetail(report);
   const hint = report.repair_hints?.[0] ? ` Fix: ${report.repair_hints[0]}` : "";
   return `${report.violation} (${report.clause})${detail ? `: ${detail}` : ""}.${hint}`;
 }
