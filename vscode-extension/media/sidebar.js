@@ -337,8 +337,16 @@
       element("p", "muted history-meta", `${entry.rules.join(", ")} · ${formatTime(entry.time)}`),
     ));
 
+    const installedHarnesses = (status.harnesses || []).filter((h) => h.installed);
+    const harnessSection = installedHarnesses.length
+      ? element("div", "rule-detail-group",
+        element("span", "rule-detail-label", "Installed agent hooks"),
+        element("ul", "chip-list", ...installedHarnesses.map((h) => element("li", "code-chip", h.label))))
+      : "";
+
     const body = element("div", "disclosure-body",
       element("p", "muted meta-line", status.startedAt ? `Started ${formatTime(status.startedAt)}` : `Active task (${events})`),
+      harnessSection,
       testSection,
       historyRows.length
         ? element("ul", "history-list", ...historyRows)

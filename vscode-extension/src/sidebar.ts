@@ -67,6 +67,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
           eventCount: status.trace_length,
           startedAt: status.session.started_at,
           protected: status.protected ?? [],
+          harnesses: status.harnesses ?? [],
           recent: status.recent_reports.slice(-8).reverse().map((entry) => ({
             event: entry.event, time: entry.ts, allowed: entry.allowed,
             rules: [...new Set(entry.reports.map((report) => report.violation))],

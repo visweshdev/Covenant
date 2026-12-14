@@ -37,6 +37,14 @@ export interface LoggedDecision extends Decision {
   counted: string[];
 }
 
+export interface HarnessInfo {
+  id: string;
+  label: string;
+  installed: boolean;
+  detected: boolean;
+  config_path: string;
+}
+
 export interface Status {
   repo: string;
   covenant_path: string;
@@ -52,6 +60,8 @@ export interface Status {
   block_counts: Record<string, number>;
   escalate_after: number;
   recent_reports: LoggedDecision[];
+  harnesses?: HarnessInfo[];
+  budget_usage?: Record<string, Record<string, unknown>>;
 }
 
 export interface CompileQuestion {
