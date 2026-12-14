@@ -1,0 +1,56 @@
+name: Feature or checker request
+description: Propose a new checker, agent harness adapter, LLM backend, rule pack, or workflow improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Have an idea for a new checker, agent harness integration, compiler backend, or UX improvement? Share the details below.
+        For open-ended brainstorming or usage questions, consider starting a [GitHub Discussion](https://github.com/visweshdev/Covenant/discussions) instead.
+
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      description: What kind of enhancement is this?
+      options:
+        - New checker / verifier
+        - New agent harness integration
+        - Compiler / LLM backend
+        - Rule pack / team policy
+        - VS Code extension
+        - CLI / CI / Dashboard
+        - Docker sandbox
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What agent failure mode, workflow gap, or constraint are you trying to solve?
+      placeholder: Agents frequently... and existing checkers don't catch...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the plain-English rule, `covenant.yaml` shape, CLI flags, or behavior you'd like to see.
+      placeholder: |
+        For example:
+        - Plain-English rule: "Never ..."
+        - Expected enforcement point: pre-tool / post-edit / pre-commit / task-end
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds considered
+      description: Any existing checkers, scripts, or workarounds you tried and why they fall short.
+    validations:
+      required: false

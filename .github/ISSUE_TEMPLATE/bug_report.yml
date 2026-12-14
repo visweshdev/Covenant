@@ -1,0 +1,97 @@
+name: Bug report
+description: Report a bug in Covenant CLI, hooks, checkers, compiler, sandbox, or the VS Code extension.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug!
+        > **Security note:** If you found a way to bypass an enforced rule, evade tamper checks, or escape the Docker sandbox, **do not open a public issue** — report it privately through [GitHub Security Advisories](https://github.com/visweshdev/Covenant/security/advisories/new) (see [SECURITY.md](https://github.com/visweshdev/Covenant/blob/main/SECURITY.md)).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of Covenant is affected?
+      options:
+        - CLI / Runtime
+        - Verifier / Checker (including false positive)
+        - Compiler / LLM backend
+        - Agent hook / MCP integration
+        - Docker sandbox
+        - CI / GitHub Action
+        - VS Code extension
+        - Benchmarks
+        - Documentation / Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: harness
+    attributes:
+      label: Agent harness (if applicable)
+      description: Which coding agent or hook integration were you using?
+      options:
+        - N/A
+        - Claude Code
+        - Cursor
+        - Gemini CLI
+        - Codex CLI
+        - GitHub Copilot / VS Code Agent Hooks
+        - MCP server
+        - Other
+    validations:
+      required: false
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the bug and what you expected to happen instead.
+      placeholder: Expected `covenant check` to pass, but it failed with...
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include the minimal `covenant.yaml` (or instruction text) and commands needed to reproduce the issue.
+      placeholder: |
+        1. Run `covenant init ...`
+        2. Run `...`
+        3. Observe error...
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Covenant version
+      description: Output of `covenant --version` (include commit SHA if installed from source).
+      placeholder: "e.g., 0.1.3 (or commit 9635d60)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python version, Git version, and Node / VS Code / Docker versions if relevant.
+      placeholder: |
+        - OS: Windows 11 / macOS 15 / Ubuntu 24.04
+        - Python: 3.12.x
+        - Git: 2.45.x
+        - Compiler backend (if relevant): claude-cli / openai / gemini / anthropic / heuristic
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or output
+      description: Paste relevant terminal output, `covenant status`, or `covenant explain` output. **Redact any API keys, tokens, or private data.**
+      render: shell
+    validations:
+      required: false

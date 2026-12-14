@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/visweshdev/Covenant/security/advisories/new
+    about: Do not open a public issue for rule bypasses, tamper gaps, or sandbox escapes. Report privately via GitHub Security Advisories (see SECURITY.md).
+  - name: Ask a question or start a discussion
+    url: https://github.com/visweshdev/Covenant/discussions
+    about: Use GitHub Discussions for usage questions, rule authoring help, ideas, and show-and-tell.
+  - name: Read the documentation & FAQ
+    url: https://github.com/visweshdev/Covenant/blob/main/docs/faq.md
+    about: Check the FAQ and guides before filing a bug report.

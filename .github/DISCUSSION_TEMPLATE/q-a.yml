@@ -1,0 +1,41 @@
+title: "[Q&A]: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask a question about installing Covenant, writing rules (`covenant.yaml`), configuring agent hooks, compiler backends, CI, or the VS Code extension.
+        Tip: Check the [FAQ](https://github.com/visweshdev/Covenant/blob/main/docs/faq.md) and [docs](https://github.com/visweshdev/Covenant/blob/main/docs/README.md) first!
+
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Topic
+      options:
+        - Writing rules & packs
+        - Agent hooks & MCP (Claude Code, Cursor, Gemini CLI, Codex, Copilot)
+        - Compiler & LLM backends
+        - CI / GitHub Action
+        - Docker sandbox
+        - VS Code extension
+        - General / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do, and where did you get stuck?
+      placeholder: I'm trying to enforce a rule that...
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context (optional)
+      description: Share relevant `covenant.yaml` snippets, `covenant --version`, OS, or agent harness (redact any secrets).
+      render: markdown
+    validations:
+      required: false
