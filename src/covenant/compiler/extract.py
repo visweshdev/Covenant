@@ -14,8 +14,8 @@ import shutil
 import subprocess
 import tempfile
 from typing import Any, Protocol
-from urllib.parse import urlparse
 
+from .. import llm
 from .ground import RepoFacts
 from .schema import INTENT_HELP, CandidateClause, Extraction, Intent
 
@@ -58,26 +58,9 @@ def _anthropic() -> Any:
     return anthropic
 
 
-def endpoint_note(env: Any = None) -> str | None:
-    """A warning when the Anthropic SDK would send compile requests somewhere other than Anthropic.
-
-    Shells started by other tools (an agent CLI, a proxy setup) often export
-    ANTHROPIC_BASE_URL; the SDK follows it silently, and a proxy may not support the model
-    or the structured output Covenant asks for.
-    """
-    env = os.environ if env is None else env
-    if env.get("COVENANT_ANTHROPIC_BASE_URL"):
-        return None
-    url = env.get("ANTHROPIC_BASE_URL")
-    if not url:
-        return None
-    host = urlparse(url).hostname or url
-    if host == "anthropic.com" or host.endswith(".anthropic.com"):
-        return None
-    return (
-        f"ANTHROPIC_BASE_URL points at {host}, so the instruction is sent there, not to Anthropic. "
-        "Set COVENANT_ANTHROPIC_BASE_URL=https://api.anthropic.com to override it for Covenant only."
-    )
+def endpoint_note(env: Any = None, backend: str = "auto") -> str | None:
+    """A warning when an API base URL env var redirects compile requests away from the official host."""
+    return llm.endpoint_note(env, backend=backend)
 
 
 class LLMExtractor:
@@ -200,18 +183,53 @@ class ClaudeCodeExtractor:
             raise CompileError(f"The model's extraction did not match the schema: {exc}") from exc
 
 
+class StructuredLLMExtractor:
+    """Runs extraction through `covenant.llm.complete_json` (OpenAI-compatible, Gemini, Codex CLI, Gemini CLI)."""
+
+    def __init__(self, backend: str, model: str | None = None, runner: Any = None, timeout: int = 300):
+        self.backend = backend
+        self.name = backend
+        self.model = model
+        self.runner = runner
+        self.timeout = timeout
+
+    def __call__(self, instruction: str, facts: RepoFacts) -> Extraction:
+        user = f"<instruction>\n{instruction}\n</instruction>\n\n<repository>\n{facts.summary()}\n</repository>"
+        try:
+            data = llm.complete_json(
+                SYSTEM_PROMPT,
+                user,
+                Extraction.model_json_schema(),
+                schema_name="covenant_extraction",
+                backend=self.backend,
+                model=self.model,
+                task="compile",
+                max_tokens=16000,
+                runner=self.runner,
+                timeout=self.timeout,
+            )
+        except llm.LLMError as exc:
+            raise CompileError(str(exc)) from exc
+        try:
+            return Extraction.model_validate(data)
+        except ValueError as exc:
+            raise CompileError(f"The model's extraction did not match the schema: {exc}") from exc
+
+
 def choose_extractor(backend: str = "auto", model: str | None = None, env: Any = None) -> Extractor:
-    """`auto`: the API when a key is set, otherwise the Claude Code login, otherwise ask for --offline."""
-    env = os.environ if env is None else env
+    """Choose an extractor: explicit backend, API keys (Anthropic/OpenAI/Gemini), CLI logins, or offline."""
+    source = os.environ if env is None else env
     if backend == "offline":
         return HeuristicExtractor()
-    if backend == "api" or (backend == "auto" and (env.get("ANTHROPIC_API_KEY") or env.get("ANTHROPIC_AUTH_TOKEN"))):
+    try:
+        resolved = llm.resolve_backend(backend, source, for_review=False)
+    except llm.LLMError as exc:
+        raise CompileError(str(exc)) from exc
+    if resolved == "anthropic":
         return LLMExtractor(**({"model": model} if model else {}))
-    if backend in ("auto", "claude-code"):
-        if backend == "auto" and not shutil.which("claude"):
-            raise CompileError("No way to reach Claude: set ANTHROPIC_API_KEY, install and log in to Claude Code, or use --offline.")
+    if resolved == "claude-code":
         return ClaudeCodeExtractor(model=model)
-    raise CompileError(f"unknown backend {backend!r} (auto, api, claude-code, offline)")
+    return StructuredLLMExtractor(backend=resolved, model=model)
 
 
 # ----- offline extractor -----------------------------------------------------
