@@ -222,6 +222,11 @@ test("sidebar renders rich findings, tab badges, protected paths, and rule badge
       eventCount: 4,
       startedAt: "2026-12-13T10:00:00Z",
       protected: [{ clause: "C2", paths: ["data/**"], exclude: [] }],
+      harnesses: [
+        { id: "cursor", label: "Cursor", installed: true, detected: true, config_path: ".cursor/hooks.json" },
+        { id: "gemini", label: "Gemini CLI", installed: true, detected: true, config_path: ".gemini/settings.json" },
+        { id: "claude", label: "Claude Code", installed: false, detected: false, config_path: ".claude/settings.json" },
+      ],
       recent: [],
       rules: [
         { id: "C1", kind: "SemanticInvariant", text: "Do not change public APIs", status: "enforced", checker: "api_surface_diff", response: "block", scope: ["mylib/"], blocks: 1 },
@@ -233,9 +238,12 @@ test("sidebar renders rich findings, tab badges, protected paths, and rule badge
     ],
   });
 
-  // Overview shows rich finding card with repair hint and tab count badges
+  // Overview shows rich finding card with repair hint, installed harnesses, and tab count badges
   assert.match(panel.textContent, /mylib\.parse changed: a -> b/);
   assert.match(panel.textContent, /Fix: Keep the old signature/);
+  assert.match(panel.textContent, /Installed agent hooks/);
+  assert.match(panel.textContent, /Cursor/);
+  assert.match(panel.textContent, /Gemini CLI/);
   assert.equal(panel.querySelector("#tab-overview")?.querySelector("span.tab-badge")?.textContent, "1");
   assert.equal(panel.querySelector("#tab-rules")?.querySelector("span.tab-badge")?.textContent, "2");
 
