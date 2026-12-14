@@ -10,7 +10,9 @@ source reports `0.1.3` (unreleased). The install source determines which behavio
 | Install when `core.hooksPath` is configured | Use the default hook directory for Covenant's integrity checks | Installer refuses the redirected setup |
 | Docker and `serve --start-task` | Earlier sandbox implementation | The hook image uses the installed package, and task approval runs before the agent starts |
 | Grounding and API/diff verifiers | 50-repo replay hardening | 100-repo replay hardening (Rust/Java workspaces, pnpm TS monorepos, additional compatible-change rules, fast-path skip) |
-| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, multi-root support, and isolated `tsconfig.json` `typeRoots` |
+| Native agent hooks | Claude Code only | Shared `HookEngine` + native hooks for Claude Code, Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code |
+| LLM compile & `llm_review` backends | Anthropic API and Claude Code CLI | Anthropic, OpenAI-compatible HTTP, Gemini REST, and `claude`/`codex`/`gemini` CLI logins (zero extra required deps) |
+| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, multi-harness hook setup, compiler backend setting, and isolated `tsconfig.json` `typeRoots` |
 
 See [manual Git hook setup](agents.md#git-hooks) for existing hooks.
 
@@ -32,6 +34,8 @@ Linux VS Code extension job. [GitHub Actions run](https://github.com/visweshdev/
 |---|---|---|
 | Python and Git | Verified locally on Windows with CPython 3.13.15 and Debian with CPython 3.11.2. CI uses Python 3.11 and 3.13 on Ubuntu, macOS and Windows. | CLI and verifier suite. A separate Python 3.13 matrix installs the PyPI and candidate wheels and exercises real Git hooks. The candidate wheel passed the Windows smoke test without the Anthropic SDK. |
 | Claude Code | Hook protocol fixtures, including Bash and PowerShell. The historical live trial reports Claude Sonnet 5 and did not record the client version. | File and shell preflight, post-action checks and task-end events when the configured client invokes them. |
+| Cursor, Gemini CLI, Codex CLI, Copilot | Protocol fixtures, config installer idempotency, fail-closed exit codes, fast-daemon routing, and tamper detection in `tests/test_harnesses.py`. | Native pre/post tool hooks and task-end checks. Live client trials remain open as each client evolves its hook schema. |
+| LLM backends | Mocked HTTP server and CLI runner fixtures in `tests/test_llm_backends.py` covering OpenAI-compatible (`json_schema` + `json_object` fallback), Gemini REST, `codex exec`, and `gemini -p`. | `covenant compile`, `covenant amend`, and advisory `llm_review` without requiring extra SDKs. |
 | MCP | The bundled JSON-RPC server negotiates `2025-06-18`, `2025-03-26` and `2024-11-05`. The Python suite uses protocol fixtures. | Client-initiated tools. Git hooks enforce Git checkpoints. External MCP clients still need version-specific verification. |
 | VS Code | Extension declares VS Code `^1.100.0`. The integration suite passed on Linux with VS Code 1.100.3 under Xvfb. | Activation, diagnostics, protected-file status and read-only previews. Unit tests and packaging passed on Windows. The Windows integration run reached the preview before its extension host exited. |
 | Docker | Docker Engine 29.9.2 and Compose 5.6.1 on Docker Desktop for Windows, with Claude Code 2.1.270 in the agent image | The three-service smoke test passed. It exercised the mounted state boundary, proxy allow and deny, CONNECT, blocked direct TCP access, Git enforcement and service failure handling. See the [safety model](safety.md#docker-verification) for limits. |

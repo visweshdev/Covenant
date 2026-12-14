@@ -68,10 +68,12 @@ overwrite them. [Git hook setup](https://github.com/visweshdev/Covenant/blob/mai
 </p>
 
 1. **Compile.** `covenant compile` maps an instruction to a checker and repository-specific
-   settings in `covenant.yaml`. Use the offline compiler or configure a Claude backend.
+   settings in `covenant.yaml`. Use the offline compiler, an API key (Anthropic, OpenAI-compatible,
+   or Gemini), or a logged-in CLI (`claude`, `codex`, `gemini`).
 2. **Approve.** Review the generated clauses, scope, and assumptions. `covenant init` or
    `covenant start` pins the approved rules for the task.
-3. **Enforce.** Claude Code hooks can refuse covered tool calls before they run. Git hooks
+3. **Enforce.** Native lifecycle hooks for **Claude Code, Cursor, Gemini CLI, Codex CLI, and
+   GitHub Copilot / VS Code** can refuse covered tool calls before they run. Git hooks
    check commits and pushes. CI checks pull-request changes against the merge-base rules when
    available and can rerun declared tests on the pull request's final state. Step-order rules
    use events recorded by the active integration.
@@ -132,8 +134,8 @@ checkers, including the advisory `llm_review` checker.
 
 <table>
 <tr>
-  <td width="33%" valign="top"><h3>🤖 Claude Code</h3>Tool hooks can refuse covered actions, record test runs and request revisions at task end.</td>
-  <td width="33%" valign="top"><h3>🧩 Cursor, Codex and MCP</h3>Model Context Protocol (MCP) clients can query rules, check commands, and run tests. Install Git hooks for commit and push checks.</td>
+  <td width="33%" valign="top"><h3>🤖 Native Agent Hooks</h3>First-class pre/post tool hooks for <b>Claude Code</b>, <b>Cursor</b>, <b>Gemini CLI</b>, <b>Codex CLI</b>, and <b>GitHub Copilot / VS Code</b> — refuse dangerous commands and edits before they execute.</td>
+  <td width="33%" valign="top"><h3>🧩 MCP &amp; Any LLM</h3>Model Context Protocol (MCP) server for any client, plus zero-dependency compile &amp; review backends for OpenAI-compatible, Gemini, Anthropic, and local CLI logins.</td>
   <td width="33%" valign="top"><h3>🌿 Git</h3>Installed pre-commit and pre-push hooks check the changes Git presents to Covenant.</td>
 </tr>
 <tr>

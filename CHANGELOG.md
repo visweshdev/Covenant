@@ -6,6 +6,24 @@
 
 ## Unreleased
 
+- **First-class multi-harness hooks & multi-provider LLM support:**
+  - extracted a shared `HookEngine` (`src/covenant/integrations/hook_engine.py`) and added native
+    hook adapters and installers for **Cursor** (`.cursor/hooks.json` with `failClosed: true`),
+    **Gemini CLI** (`.gemini/settings.json`), **Codex CLI** (`.codex/hooks.json` with `apply_patch`
+    parsing and exit-code-2 blocking), and **GitHub Copilot / VS Code Agent Hooks**
+    (`.github/hooks/covenant.json`) alongside **Claude Code**;
+  - added `covenant init --harness <auto|all|none|claude|cursor|gemini|codex|copilot>`,
+    `covenant install-harness`, `covenant agent-hook`, fast-daemon `/hook/<harness>` routing with
+    `X-Covenant-Exit-Code` propagation, and tamper pinning for all installed harness configs;
+  - added a shared zero-dependency structured-JSON LLM router (`src/covenant/llm.py`) used by both
+    `covenant compile`/`amend` and `llm_review`, supporting OpenAI-compatible HTTP endpoints
+    (OpenAI, OpenRouter, Ollama, vLLM), Google Gemini REST API, Anthropic SDK, and headless CLI
+    logins (`claude`, `codex`, `gemini`);
+  - expanded `budget` (`max_cost_usd`) with OpenAI/Gemini/Anthropic model pricing, Codex rollout
+    JSONL and Gemini session JSON transcript parsers, payload usage support, and `cost_unavailable`
+    reporting when a harness lacks token telemetry;
+  - updated the VS Code extension with multi-harness hook setup, installed-hook pills in Overview,
+    Gemini CLI MCP snippets, and the `covenant.compilerBackend` setting.
 - **Release hygiene, type checking, and linting:**
   - aligned the Python package version (`0.1.3` in `pyproject.toml` and `src/covenant/__init__.py`)
     with Covenant for VS Code `0.1.3`, updated the release workflow to verify all three version

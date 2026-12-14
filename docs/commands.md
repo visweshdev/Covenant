@@ -25,13 +25,13 @@ These go before the command: `covenant --repo ../api status`.
 
 | Command | What it does | Flags |
 |---|---|---|
-| `covenant compile "<instruction>"` | Writes `covenant.yaml` from plain English | `--pack NAME` (repeatable), `--offline`, `--backend auto\|api\|claude-code`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run`, `--format text\|json` |
+| `covenant compile "<instruction>"` | Writes `covenant.yaml` from plain English | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run`, `--format text\|json` |
 | `covenant packs` | Lists the rule packs and what's in them | |
 | `covenant suggest` | Proposes rules from the repo's history | `--github`, `--limit N` (default 500) |
 | `covenant validate` | Checks `covenant.yaml` without starting anything | |
-| `covenant init` | Validates, installs git and Claude Code hooks, starts a task | `--local`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
+| `covenant init` | Validates, installs git and native agent hooks, starts a task | `--harness auto\|all\|none\|claude\|cursor\|gemini\|codex\|copilot` (repeatable), `--local`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
 | `covenant start` | Approves the current `covenant.yaml` and begins a fresh task | |
-| `covenant amend "<instruction>"` | Adds rules mid-task and keeps existing history | `--pack NAME` (repeatable), `--offline`, `--backend auto\|api\|claude-code`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run` |
+| `covenant amend "<instruction>"` | Adds rules mid-task and keeps existing history | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run` |
 
 For automation, `compile --unattended --yes` accepts conservative answers and writes
 the file. Use `compile --dry-run --format json` to inspect a draft without writing it.
@@ -62,9 +62,11 @@ combine the pack with a real instruction.
 | `covenant serve` | Runs the hook server | `--port` (8787), `--bind` (127.0.0.1), `--url`, `--install` or `--start-task` (current source) |
 | `covenant sandbox [-- CMD]` | Runs the agent in Docker with an allowlisted HTTP(S) proxy and separate hook state | `--allow HOST` (repeatable), `--print` |
 | `covenant install-hooks` | Installs only the git hooks | |
-| `covenant install-claude` | Installs only the Claude Code hooks | `--local`, `--no-fast-hooks` |
+| `covenant install-harness NAME` | Installs native hooks for `claude`, `cursor`, `gemini`, `codex`, `copilot`, or `all` | `--local`, `--no-fast-hooks` |
+| `covenant install-claude` | Alias for `covenant install-harness claude` | `--local`, `--no-fast-hooks` |
 | `covenant hook pre-commit\|pre-push` | What the git hooks run; call it from another hook manager | |
-| `covenant claude-hook` | What the Claude Code hooks run (reads JSON on stdin) | |
+| `covenant agent-hook HARNESS` | What native agent hooks run (`claude`, `cursor`, `gemini`, `codex`, `copilot`; reads JSON on stdin) | |
+| `covenant claude-hook` | Alias for `covenant agent-hook claude` | |
 | `covenant daemon` | The background process behind the fast hooks (started automatically) | `--idle SECONDS` (1800) |
 
 ## Benchmark
@@ -96,9 +98,14 @@ agent command's exit status after a successful launch. Inspect the report produc
 
 | Variable | What it does |
 |---|---|
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | Use the Claude API for compilation. API-backed review uses `ANTHROPIC_API_KEY`. On the current branch, the `anthropic` extra supplies the SDK. |
+| `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` | Use the Anthropic API for compilation and review (requires the `anthropic` extra on current source) |
+| `OPENAI_API_KEY` / `OPENAI_BASE_URL` | Use OpenAI or an OpenAI-compatible endpoint for compilation and review (zero extra dependencies) |
+| `GEMINI_API_KEY` / `GOOGLE_API_KEY` | Use the Google Gemini REST API for compilation and review (zero extra dependencies) |
+| `COVENANT_LLM_BACKEND` / `COVENANT_LLM_MODEL` | Default LLM backend and model for `compile` and `llm_review` |
+| `COVENANT_LLM_BASE_URL` / `COVENANT_LLM_API_KEY` | Custom OpenAI-compatible base URL (e.g., Ollama, vLLM, OpenRouter) and optional API key |
+| `COVENANT_GEMINI_BASE_URL` | Override the Google Gemini REST API base URL |
 | `COVENANT_ANTHROPIC_BASE_URL` | Overrides `ANTHROPIC_BASE_URL` for Covenant only (`compile` warns when that points away from Anthropic) |
-| `COVENANT_REVIEW_MODEL` | The model for `llm_review` (default `claude-sonnet-5-5`) |
+| `COVENANT_REVIEW_BACKEND` / `COVENANT_REVIEW_MODEL` | Override the backend and model for `llm_review` |
 | `COVENANT_HOME` | Where state is kept (default `~/.covenant`) |
 | `COVENANT_AGENT` | This agent's name, for path ownership rules |
 | `COVENANT_POLICY` | Team policies applied to every repo on this machine |
@@ -120,7 +127,8 @@ agent command's exit status after a successful launch. Inspect the report produc
 |---|---|
 | `covenant.yaml` | The rules ([reference](covenant-yaml.md)) |
 | `.git/hooks/pre-commit`, `pre-push` | The git hooks |
-| `.claude/settings.json` (or `settings.local.json`) | The Claude Code hooks |
+| `.claude/settings.json` (or `settings.local.json`) | Claude Code hooks |
+| `.cursor/hooks.json`, `.gemini/settings.json`, `.codex/hooks.json`, `.github/hooks/covenant.json` | Native hooks for Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code |
 | `~/.covenant/workspaces/<repo>-<hash>/` | The task's state: `session.json`, `trace.jsonl`, `reports.jsonl`, the approved rules, snapshots, `history/` (last 30 tasks) |
 | `refs/covenant/snapshots/*` (in the repo) | Local restore refs outside ordinary branch pushes |
 | `<state-dir>/sandbox/` | Generated Compose configuration, hook files and local hook token |

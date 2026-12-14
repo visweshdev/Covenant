@@ -21,7 +21,8 @@ python -m covenant --version
 3. Choose **Draft Rules** for your own instruction or **Guide → Starter prompts**.
    Edit a starter to fit your project. Review the generated YAML and its warnings,
    then choose **Write Rules** in the sidebar. You can reopen or discard the pending draft.
-4. Select **Set Up Hooks** and choose Git only or Git with project-local Claude Code hooks.
+4. Select **Set Up Hooks** to install Git hooks plus auto-detected or selected native agent hooks
+   (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**).
    Choose **Start Task** if the hooks are already in place or you want to pin a baseline
    for editor checks only. Use the manual setup for existing Git hooks.
    [Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)
@@ -47,8 +48,9 @@ then start a new task to approve the new policy.
 
 ## Use with a coding agent
 
-- **Claude Code** can use the project-local hooks installed by **Set Up Hooks**.
-- **VS Code / Copilot, Cursor, or Codex** can use **Copy MCP Setup** in **Guide**. Choose
+- **Claude Code, Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code** can use native
+  project hooks installed by **Set Up Hooks** (shown under **Task activity** in **Overview**).
+- **VS Code / Copilot, Cursor, Codex, or Gemini CLI** can also use **Copy MCP Setup** in **Guide**. Choose
   a client, then merge the snippet into the indicated config on the machine running
   the client. The snippet uses the selected Python executable and repository path.
   [VS Code configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) · [Cursor configuration](https://cursor.com/docs/mcp) · [Codex configuration](https://developers.openai.com/codex/mcp)
@@ -65,7 +67,8 @@ of which agent issued them. [Covenant integration guide](https://github.com/visw
 |---|---|---|
 | `covenant.pythonPath` | `python` | Python executable with Covenant installed. **Select Python** can pick a workspace environment or browse to an executable. |
 | `covenant.checkOnSave` | `true` | Recheck after saving a file in the selected workspace folder. |
-| `covenant.offlineCompile` | `false` | When enabled, always compile locally. Otherwise, custom prompts let you choose local compilation or Claude. Starter prompts compile locally. |
+| `covenant.offlineCompile` | `false` | When enabled, always compile locally. Otherwise, custom prompts use `covenant.compilerBackend` or prompt you to pick a backend. Starter prompts compile locally. |
+| `covenant.compilerBackend` | `"auto"` | Default LLM backend for drafting rules (`auto`, `offline`, `anthropic`, `openai`, `gemini`, `claude-code`, `codex-cli`, `gemini-cli`). |
 
 ## Build
 
