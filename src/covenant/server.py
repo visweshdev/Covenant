@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from .events import Commit, Push
-from .integrations.claude_code import ClaudeCodeHook
+from .integrations.harnesses import HARNESSES, handle_payload
 from .runtime import Runtime
 
 MAX_BODY = 4 * 1024 * 1024
@@ -80,11 +80,13 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args: Any) -> None:
         pass
 
-    def _send(self, status: int, data: Any) -> None:
+    def _send(self, status: int, data: Any, exit_code: int = 0) -> None:
         body = json.dumps(data).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        if exit_code:
+            self.send_header("X-Covenant-Exit-Code", str(exit_code))
         self.end_headers()
         self.wfile.write(body)
 
@@ -121,8 +123,13 @@ class Handler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.BAD_REQUEST, {"error": "invalid JSON"})
             return
         try:
-            if self.path == "/hook":
-                self._send(HTTPStatus.OK, ClaudeCodeHook(self.server.runtime()).handle(payload))
+            if self.path == "/hook" or self.path.startswith("/hook/"):
+                harness = "claude" if self.path == "/hook" else self.path.removeprefix("/hook/")
+                if harness not in HARNESSES:
+                    self._send(HTTPStatus.NOT_FOUND, {"error": f"unknown harness: {harness}"})
+                    return
+                reply, exit_code = handle_payload(harness, self.server.runtime(), payload)
+                self._send(HTTPStatus.OK, reply, exit_code=exit_code)
             elif self.path in ("/git/pre-commit", "/git/pre-push"):
                 runtime = self.server.runtime()
                 decision = runtime.record(Commit() if self.path.endswith("commit") else Push())
