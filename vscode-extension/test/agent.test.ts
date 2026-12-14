@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mcpConfig } from "../src/agent";
+import { hookHarnesses, mcpConfig } from "../src/agent";
 import { workspaceRelative } from "../src/workspace-path";
 
 test("MCP snippets preserve spaces and separators in the selected interpreter and repository", () => {
@@ -9,7 +9,12 @@ test("MCP snippets preserve spaces and separators in the selected interpreter an
   const args = ["-m", "covenant", "--repo", directory, "mcp"];
   assert.deepEqual(JSON.parse(mcpConfig("vscode", python, directory)).servers.covenant, { type: "stdio", command: python, args });
   assert.deepEqual(JSON.parse(mcpConfig("cursor", python, directory)).mcpServers.covenant, { command: python, args });
+  assert.deepEqual(JSON.parse(mcpConfig("gemini", python, directory)).mcpServers.covenant, { command: python, args });
   assert.equal(mcpConfig("codex", python, directory), `[mcp_servers.covenant]\ncommand = ${JSON.stringify(python)}\nargs = ${JSON.stringify(args)}\n`);
+});
+
+test("hookHarnesses covers all five supported native hook harnesses", () => {
+  assert.deepEqual(hookHarnesses.map((h) => h.id), ["claude", "cursor", "gemini", "codex", "copilot"]);
 });
 
 test("workspace relative paths reject siblings while preserving local names that start with dots", () => {
