@@ -16,16 +16,17 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import Any
 
+from .. import llm
 from ..feedback import ViolationReport
 from ..ir import Clause
 from .diff_guard import changes
+
+__all__ = ["SCHEMA", "SYSTEM", "ask_claude", "ask_llm", "diff_text", "review", "shutil", "subprocess"]
 
 MAX_DIFF = 60_000
 SCHEMA = {
@@ -76,32 +77,28 @@ def _tracked(repo: Path, path: str) -> bool:
     return subprocess.run(["git", "-C", str(repo), "ls-files", "--error-unmatch", path], capture_output=True, check=False).returncode == 0
 
 
-def ask_claude(system: str, user: str, schema: dict[str, Any], runner: Any = None) -> dict[str, Any]:
-    """Structured answer from Claude: the API when a key is set, else the Claude Code login."""
-    if os.environ.get("ANTHROPIC_API_KEY") and runner is None:
-        from ..compiler.extract import _anthropic
-
-        client = _anthropic().Anthropic(**({"base_url": os.environ["COVENANT_ANTHROPIC_BASE_URL"]}
-                                        if os.environ.get("COVENANT_ANTHROPIC_BASE_URL") else {}))
-        response = client.messages.create(
-            model=os.environ.get("COVENANT_REVIEW_MODEL", "claude-sonnet-5-5"), max_tokens=4000, system=system,
-            output_config={"format": {"type": "json_schema", "schema": schema}},
-            messages=[{"role": "user", "content": user}],
+def ask_llm(system: str, user: str, schema: dict[str, Any], runner: Any = None) -> dict[str, Any]:
+    """Structured review answer from any configured LLM backend (API key or CLI login)."""
+    if runner is not None:
+        return llm.complete_json(
+            system, user, schema,
+            schema_name="covenant_review",
+            backend="claude-code",
+            task="review",
+            max_tokens=4000,
+            runner=runner,
         )
-        text = next(b.text for b in response.content if getattr(b, "type", "") == "text")
-        return json.loads(text)
-    exe = shutil.which("claude")
-    if not exe and runner is None:
-        raise RuntimeError("no way to reach Claude (set ANTHROPIC_API_KEY or log in to Claude Code)")
-    cmd = [exe or "claude", "-p", "--restricted", "--strict-mcp-config", "--tools", "", "--no-session-persistence",
-           "--output-format", "json", "--json-schema", json.dumps(schema)]
-    with tempfile.TemporaryDirectory(prefix="covenant-review-") as empty:
-        r = (runner or subprocess.run)(cmd, input=f"{system}\n\n{user}", capture_output=True, text=True,
-                                       encoding="utf-8", timeout=300, cwd=empty)
-    out = json.loads(r.stdout)
-    if out.get("is_error") or out.get("structured_output") is None:
-        raise RuntimeError(str(out.get("result") or "Claude Code returned no answer"))
-    return out["structured_output"]
+    return llm.complete_json(
+        system, user, schema,
+        schema_name="covenant_review",
+        backend="auto",
+        task="review",
+        max_tokens=4000,
+        runner=subprocess.run,
+    )
+
+
+ask_claude = ask_llm  # backward-compatible alias
 
 
 def review(clauses: list[Clause], repo: Path, baselines: dict[str, str], state_dir: Path,
