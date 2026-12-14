@@ -5,20 +5,44 @@
 Choose an integration based on the checkpoints you need. Git hooks and CI can check changes
 from any author. Preflight checks and step rules depend on which events the integration records.
 
-**On this page:** [Claude Code](#claude-code) · [Cursor, Codex and other MCP clients](#cursor-codex-and-other-mcp-clients) ·
+**On this page:** [Native agent hooks](#native-agent-hooks) · [Claude Code](#claude-code) · [Cursor, Codex and other MCP clients](#cursor-codex-and-other-mcp-clients) ·
 [Any other agent](#any-other-agent) · [Git hooks](#git-hooks) · [Hook server](#hook-server) ·
 [Sandbox](#sandbox) · [VS Code](#vs-code)
 
 | Integration | Action and event coverage | Git checkpoints |
 |---|---|---|
-| Claude Code | Tool preflight and session events through installed Claude Code hooks | Installed Git hooks can independently check commits and pushes |
-| Cursor, Codex and other MCP clients | Checks and events when the client calls Covenant's tools | Install Git hooks separately |
+| Native hooks (`claude`, `cursor`, `gemini`, `codex`, `copilot`) | Tool preflight (refuse before execution), risky snapshots, post-tool tracking, and task-end checks via fast daemon hooks | Installed Git hooks independently check commits and pushes |
+| MCP clients (Cursor, Codex, VS Code, Gemini CLI, others) | Checks and events when the client calls Covenant's MCP tools | Install Git hooks separately |
 | Other agents and scripts | Events supplied through `covenant record` and `covenant test` | Install Git hooks separately |
-| Docker sandbox | Claude Code HTTP hooks when using Claude Code, plus a proxy and separate hook state | Git hooks provided inside the container |
+| Docker sandbox | HTTP hooks + allowlist proxy + separate hook state volume | Git hooks provided inside the container |
 
 Configure [CI](ci.md) separately to check repository changes from any of these integrations.
 
 ---
+
+## Native agent hooks
+
+Covenant ships a shared hook engine and native adapters for five coding agent harnesses. All five
+route through the fast stdlib-only client (`hookclient.py`) and local `covenant daemon`, guard
+their own hook config files against tampering, and fail closed on preflight errors.
+
+```bash
+covenant init                              # auto-detect harnesses (falls back to Claude Code)
+covenant init --harness cursor --harness gemini
+covenant init --harness all                # install native hooks for all five harnesses
+covenant install-harness codex             # add one harness without resetting the task
+```
+
+| Harness | Flag | Config file | Notes |
+|---|---|---|---|
+| **Claude Code** | `claude` | `.claude/settings.json` (or `.claude/settings.local.json` with `--local`) | Uses `SessionStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` |
+| **Cursor** | `cursor` | `.cursor/hooks.json` | Installs `beforeShellExecution`, `preToolUse`, `beforeMCPExecution` with `failClosed: true`, plus `afterShellExecution`, `afterFileEdit`, `postToolUse`, `stop` |
+| **Gemini CLI** | `gemini` | `.gemini/settings.json` | Merges under `"hooks"` with millisecond timeouts (`300000`) for `SessionStart`, `BeforeTool`, `AfterTool`, `AfterAgent` |
+| **Codex CLI** | `codex` | `.codex/hooks.json` | Supports `Bash`/`apply_patch`/MCP preflight with exit code `2` blocking. Approve project hooks once via `/hooks` inside your Codex session |
+| **GitHub Copilot / VS Code** | `copilot` | `.github/hooks/covenant.json` | Dedicated file under `.github/hooks/` (`version: 1`) for `sessionStart`, `preToolUse`, `postToolUse`, `stop` |
+
+All installed harness config files are pinned at `covenant start` and protected from agent edits.
+Use `covenant init --harness none` (or legacy `--no-claude`) to install Git hooks only.
 
 ## Claude Code
 

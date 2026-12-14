@@ -11,19 +11,19 @@
 <details>
 <summary><b>Do I need an Anthropic API key?</b></summary>
 
-Use `covenant compile --offline` for the built-in pattern extractor, or
-`--backend claude-code` with a logged-in Claude Code CLI. The API route uses
-`ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`. Current source installs need the `anthropic`
-extra for that route. The advisory `llm_review` checker can also call Claude.
-[Compiler options](rules.md#compiling)
+No. Use `covenant compile --offline` for the built-in pattern extractor, or use any configured
+provider: OpenAI-compatible (`OPENAI_API_KEY` or `COVENANT_LLM_BASE_URL` for Ollama/OpenRouter/vLLM),
+Google Gemini (`GEMINI_API_KEY` / `GOOGLE_API_KEY`), Anthropic (`ANTHROPIC_API_KEY` with the
+`anthropic` extra), or a logged-in CLI (`claude`, `codex`, `gemini`). `llm_review` shares the
+same provider router. [Compiler options](rules.md#compiling)
 </details>
 
 <details>
 <summary><b>Does it work with agents other than Claude Code?</b></summary>
 
-Cursor and Codex can call the MCP server. Git hooks and CI check changes from any author
-when installed. Claude Code's tool hooks can respond to supported events before an action runs.
-[Integration coverage](agents.md)
+Yes. Covenant ships first-class native lifecycle hooks for **Claude Code, Cursor, Gemini CLI,
+Codex CLI, and GitHub Copilot / VS Code** (`covenant init --harness ...`), plus an MCP server
+(`covenant mcp`), Git hooks, `covenant record`, and CI checks. [Integration coverage](agents.md)
 </details>
 
 <details>

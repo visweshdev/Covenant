@@ -21,11 +21,15 @@
 | 4 | **Ask** | At most three questions, each about a specific thing in the repo |
 | 5 | **Validate** | The result is checked statically; then you approve it |
 
-The default backend chooses the API when `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is
-set, or the installed Claude Code CLI otherwise. Choose explicitly with `--backend api`
-or `--backend claude-code`. On current source installs, the API requires the `anthropic`
-extra. Use `--model` to override the extraction model, which defaults to
-`claude-opus-5-5`. [Compatibility](compatibility.md)
+The default `--backend auto` chooses an LLM backend in order:
+
+1. Explicit `COVENANT_LLM_BACKEND` (or `COVENANT_REVIEW_BACKEND` for `llm_review`).
+2. `COVENANT_LLM_BASE_URL` → OpenAI-compatible HTTP endpoint (e.g., Ollama, vLLM, LiteLLM, OpenRouter).
+3. API keys: `ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN` → `anthropic` (requires the `anthropic` extra), `OPENAI_API_KEY` → `openai`, or `GEMINI_API_KEY` / `GOOGLE_API_KEY` → `gemini` (zero-dependency stdlib HTTP).
+4. Installed agent CLIs on `PATH`: `claude` (`claude-code`), `codex` (`codex-cli`), or `gemini` (`gemini-cli`).
+
+Choose explicitly with `--backend anthropic|openai|gemini|claude-code|codex-cli|gemini-cli|offline`,
+and override the model with `--model` or `COVENANT_LLM_MODEL`. [Compatibility](compatibility.md)
 
 To add a rule mid-task, run `covenant amend "also don't touch config/"`. The new rules apply
 from then on and the task's history is kept.
@@ -159,9 +163,10 @@ set `COVENANT_AGENT` in the job, or the action's `agent` input.
 
 Checked before each action. Once a limit is reached, further actions are refused and the agent
 is told to stop and hand over; reading files is still allowed so it can explain where it got
-to. Cost is estimated from the token counts in Claude Code's session log at Anthropic's API
-prices. On a subscription nothing is charged per token, but it's still a fair measure of how
-much work was done. Subagent sessions keep their own logs and aren't counted.
+to. Cost (`max_cost_usd`) is estimated from token counts in Claude Code JSONL transcripts,
+Codex CLI rollout JSONL logs, Gemini CLI JSON session logs, or hook payload usage fields using
+provider pricing tables (Anthropic, OpenAI, Google Gemini). When a harness does not expose token
+telemetry, `covenant status` reports `cost_unavailable` instead of failing or blocking falsely.
 </details>
 
 > [!IMPORTANT]
