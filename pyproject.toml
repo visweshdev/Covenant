@@ -60,3 +60,7 @@ ignore = ["E501", "UP042", "RUF005", "SIM105", "B905"]
 python_version = "3.11"
 mypy_path = "src"
 packages = ["covenant"]
+
+[[tool.mypy.overrides]]
+module = ["anthropic", "anthropic.*"]
+ignore_missing_imports = true
