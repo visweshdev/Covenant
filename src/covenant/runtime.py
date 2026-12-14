@@ -33,7 +33,7 @@ from .locking import file_lock
 from .monitors.effects import EffectMonitor, normalize_path
 from .monitors.snapshot import CopySnapshotter
 from .monitors.trace import ATOMS, TraceMonitor
-from .paths import claude_settings_files, default_state_dir
+from .paths import claude_settings_files, default_state_dir, harness_config_files
 from .verifiers import (
     api_surface,
     budget,
@@ -200,7 +200,11 @@ class Runtime:
 
     def _integrity_files(self) -> list[Path]:
         hooks = self.repo_root / ".git" / "hooks"
-        return [self.covenant_path, hooks / "pre-commit", hooks / "pre-push", claude_settings_files(self.repo_root)[0]]
+        files = [self.covenant_path, hooks / "pre-commit", hooks / "pre-push", claude_settings_files(self.repo_root)[0]]
+        for cfg in harness_config_files(self.repo_root):
+            if cfg.is_file() and cfg not in files:
+                files.append(cfg)
+        return files
 
     def start(self, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         """Begin a task: approve the Covenant file, reset the trace, snapshot data, pin baselines."""
@@ -403,7 +407,12 @@ class Runtime:
         """Reports for a web or database tool call that is about to run (command_guard rules)."""
         return [r for c in self.command_clauses for r in command_guard.check_tool(c, tool, tool_input)]
 
-    def budget_reports(self, transcript: str | None = None, count: bool = True) -> list[ViolationReport]:
+    def budget_reports(
+        self,
+        transcript: str | None = None,
+        count: bool = True,
+        payload_usage: dict[str, Any] | None = None,
+    ) -> list[ViolationReport]:
         """Limits already used up, judged before an action. With `count`, the action is counted
         (only when allowed, so refused attempts don't use up the budget)."""
         if not self.budget_clauses:
@@ -411,16 +420,28 @@ class Runtime:
         with self._lock():
             self._load_state()
             actions = int(self.session.get("actions", 0))
-            reports = [r for c in self.budget_clauses
-                       for r in budget.check(c, self.session.get("started_at"), actions, transcript)]
+            reports = [
+                r
+                for c in self.budget_clauses
+                for r in budget.check(c, self.session.get("started_at"), actions, transcript, payload_usage=payload_usage)
+            ]
             if count and not reports and self.session:
                 self.session["actions"] = actions + 1
+                if transcript:
+                    self.session["last_transcript_path"] = transcript
                 self._write_session()
             return reports
 
-    def budget_usage(self, transcript: str | None = None) -> dict[str, Any]:
-        return {c.id: budget.usage(c, self.session.get("started_at"), int(self.session.get("actions", 0)), transcript)
-                for c in self.budget_clauses}
+    def budget_usage(
+        self,
+        transcript: str | None = None,
+        payload_usage: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        tx = transcript or self.session.get("last_transcript_path")
+        return {
+            c.id: budget.usage(c, self.session.get("started_at"), int(self.session.get("actions", 0)), tx, payload_usage=payload_usage)
+            for c in self.budget_clauses
+        }
 
     def scope_reports(self, path: str) -> list[ViolationReport]:
         """Reports for a file edit that is about to happen outside the allowed files (scope_guard)

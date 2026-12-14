@@ -1,0 +1,156 @@
+"""Registry and shared dispatch for all supported coding agent harnesses."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any, Protocol
+
+from ..paths import default_state_dir
+from ..runtime import Runtime
+from .claude_code import ClaudeAdapter
+from .codex_cli import CodexCliAdapter
+from .copilot import CopilotAdapter
+from .cursor import CursorAdapter
+from .gemini_cli import GeminiCliAdapter
+from .hook_engine import HookEngine, HookOutcome, NormalizedEvent
+
+
+class HarnessAdapter(Protocol):
+    name: str
+    label: str
+
+    def config_paths(self, repo: Path) -> list[Path]: ...
+
+    def detect(self, repo: Path) -> bool: ...
+
+    def is_installed(self, repo: Path) -> bool: ...
+
+    def decode(self, payload: dict[str, Any]) -> NormalizedEvent | None: ...
+
+    def encode(self, outcome: HookOutcome, raw_payload: dict[str, Any]) -> tuple[dict[str, Any], int]: ...
+
+    def fail_closed_response(self, event_name: str, message: str) -> tuple[dict[str, Any], int]: ...
+
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path: ...
+
+
+HARNESSES: dict[str, HarnessAdapter] = {
+    "claude": ClaudeAdapter(),
+    "cursor": CursorAdapter(),
+    "gemini": GeminiCliAdapter(),
+    "codex": CodexCliAdapter(),
+    "copilot": CopilotAdapter(),
+}
+
+HARNESS_NAMES = tuple(HARNESSES)
+
+
+def get_harness(name: str) -> HarnessAdapter:
+    key = name.strip().lower()
+    if key in ("claude-code", "claude_code"):
+        key = "claude"
+    elif key in ("gemini-cli", "gemini_cli"):
+        key = "gemini"
+    elif key in ("codex-cli", "codex_cli"):
+        key = "codex"
+    elif key in ("vscode", "github-copilot"):
+        key = "copilot"
+    adapter = HARNESSES.get(key)
+    if adapter is None:
+        raise ValueError(f"unknown harness {name!r}; choose from {', '.join(HARNESS_NAMES)}")
+    return adapter
+
+
+def detect_harnesses(repo: Path) -> list[str]:
+    """Harnesses detected in `repo` (or on PATH). Falls back to `['claude']` if none found."""
+    found = [name for name, adapter in HARNESSES.items() if adapter.detect(repo)]
+    return found or ["claude"]
+
+
+def harness_status(repo: Path) -> list[dict[str, Any]]:
+    """Summary of every supported harness for `covenant status --format json` and editor UIs."""
+    out: list[dict[str, Any]] = []
+    for name, adapter in HARNESSES.items():
+        paths = adapter.config_paths(repo)
+        config_rel = paths[0].relative_to(repo).as_posix() if paths[0].is_relative_to(repo) else paths[0].as_posix()
+        out.append({
+            "id": name,
+            "label": adapter.label,
+            "installed": adapter.is_installed(repo),
+            "detected": adapter.detect(repo),
+            "config_path": config_rel,
+        })
+    return out
+
+
+def hook_args(harness: str, repo: Path, state_dir: Path | None) -> list[str]:
+    args = ["-m", "covenant", "--repo", repo.as_posix()]
+    if state_dir:
+        args += ["--state-dir", state_dir.as_posix()]
+    return args + ["agent-hook", harness]
+
+
+def fast_hook_args(harness: str, repo: Path, state_dir: Path | None) -> list[str]:
+    client = Path(__file__).resolve().parent.parent / "hookclient.py"
+    daemon = (state_dir or default_state_dir(repo)) / "daemon.json"
+    args = [
+        "-I", "-S", client.as_posix(),
+        "--repo", repo.as_posix(),
+        "--daemon-file", daemon.as_posix(),
+        "--harness", harness,
+    ]
+    if state_dir:
+        args += ["--state-dir", state_dir.as_posix()]
+    return args + ["agent-hook", harness]
+
+
+def _quote_arg(arg: str) -> str:
+    if any(ch in arg for ch in (" ", "\t", '"', "'")):
+        return '"' + arg.replace('"', '\\"') + '"'
+    return arg
+
+
+def shell_command(harness: str, repo: Path, state_dir: Path | None, *, fast: bool = True) -> str:
+    """Single-string command for harnesses whose hook config accepts only `command` (no `args`)."""
+    python = Path(sys.executable).as_posix()
+    args = fast_hook_args(harness, repo, state_dir) if fast else hook_args(harness, repo, state_dir)
+    return " ".join([_quote_arg(python), *(_quote_arg(a) for a in args)])
+
+
+def handle_payload(harness: str, runtime: Runtime, payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
+    """Decode `payload` for `harness`, run `HookEngine`, and return `(json_reply, exit_code)`."""
+    adapter = get_harness(harness)
+    event = adapter.decode(payload)
+    if event is None:
+        return {}, 0
+    outcome = HookEngine(runtime).handle(event)
+    return adapter.encode(outcome, payload)
+
+
+def run_harness_hook(
+    harness: str,
+    stdin_text: str,
+    repo: Path | None,
+    state_dir: str | None,
+    covenant: str | None,
+) -> tuple[dict[str, Any], int]:
+    """Unified entry point for `covenant agent-hook <harness>` and `covenant claude-hook`."""
+    adapter = get_harness(harness)
+    try:
+        payload = json.loads(stdin_text or "{}")
+    except ValueError:
+        payload = {}
+    if not isinstance(payload, dict):
+        payload = {}
+    event_name = str(payload.get("hook_event_name") or payload.get("event") or "")
+    try:
+        root = repo or Path(payload.get("cwd") or ".")
+        runtime = Runtime.open(root, covenant_path=covenant, state_dir=state_dir)
+        if runtime is None:
+            return {}, 0
+        return handle_payload(harness, runtime, payload)
+    except Exception as exc:  # noqa: BLE001 — fail closed where it matters
+        message = f"Covenant hook error ({type(exc).__name__}: {exc})."
+        return adapter.fail_closed_response(event_name, message)

@@ -26,6 +26,17 @@ def claude_settings_files(repo_root: Path) -> list[Path]:
     return [repo_root / ".claude" / "settings.json", repo_root / ".claude" / "settings.local.json"]
 
 
+def harness_config_files(repo_root: Path) -> list[Path]:
+    """Project-level hook config files across all supported coding agent harnesses."""
+    return [
+        *claude_settings_files(repo_root),
+        repo_root / ".cursor" / "hooks.json",
+        repo_root / ".gemini" / "settings.json",
+        repo_root / ".codex" / "hooks.json",
+        repo_root / ".github" / "hooks" / "covenant.json",
+    ]
+
+
 def control_paths(repo_root: Path, covenant_path: Path, state_dir: Path) -> list[Path]:
     """Files and folders the agent must never modify."""
     return [
@@ -34,7 +45,7 @@ def control_paths(repo_root: Path, covenant_path: Path, state_dir: Path) -> list
         repo_root / ".covenant",
         repo_root / ".git" / "hooks",
         repo_root / ".git" / "config",
-        *claude_settings_files(repo_root),
+        *harness_config_files(repo_root),
     ]
 
 
