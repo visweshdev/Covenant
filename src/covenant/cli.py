@@ -16,9 +16,9 @@ from pydantic import ValidationError
 
 from . import __version__, policy
 from .events import Commit, Edit, Effect, Event, Push, Run
-from .integrations import claude_code
+from .integrations import claude_code, harnesses
 from .ir import Covenant
-from .paths import default_state_dir
+from .paths import default_state_dir, harness_config_files
 from .runtime import Decision, Runtime
 from .status import status_json
 from .validate import validate
@@ -42,12 +42,16 @@ def _parser() -> argparse.ArgumentParser:
     comp.add_argument("instruction", nargs="?", default="", help="the instruction you would give the agent")
     comp.add_argument("--pack", action="append", default=[], metavar="NAME",
                       help="add a ready-made rule set (see `covenant packs`); repeatable")
-    comp.add_argument("--offline", action="store_true", help="use the pattern extractor instead of Claude")
+    comp.add_argument("--offline", action="store_true", help="use the built-in pattern extractor instead of an LLM")
     comp.add_argument("--no-review", action="store_true",
-                      help="mark rules no checker covers as unenforceable instead of having Claude review commits against them")
-    comp.add_argument("--backend", choices=["auto", "api", "claude-code"], default="auto",
-                      help="how to reach Claude: the API key, or your Claude Code login (auto: API key if set)")
-    comp.add_argument("--model", default=None, help="Claude model for extraction (default: claude-opus-5-5)")
+                      help="mark rules no checker covers as unenforceable instead of using LLM review on commits")
+    comp.add_argument(
+        "--backend",
+        choices=["auto", "anthropic", "api", "openai", "gemini", "claude-code", "codex-cli", "gemini-cli", "offline"],
+        default="auto",
+        help="LLM backend for extraction (auto: configured API key or installed agent CLI)",
+    )
+    comp.add_argument("--model", default=None, help="LLM model override for the selected backend")
     comp.add_argument("--answer", action="append", default=[], metavar="Q1=2", help="answer a question (1-based option)")
     comp.add_argument("--unattended", action="store_true", help="ask nothing; take the conservative reading")
     comp.add_argument("--yes", action="store_true", help="write the file without asking for approval")
@@ -55,12 +59,16 @@ def _parser() -> argparse.ArgumentParser:
     comp.add_argument("--format", choices=["text", "json"], default="text", help="json: machine-readable dry run (for editors)")
     amend = sub.add_parser("amend", help="add rules to the Covenant mid-task, keeping the task's history")
     amend.add_argument("instruction", help="the extra instruction, e.g. \"also don't touch config/\"")
-    amend.add_argument("--offline", action="store_true", help="use the pattern extractor instead of Claude")
+    amend.add_argument("--offline", action="store_true", help="use the built-in pattern extractor instead of an LLM")
     amend.add_argument("--no-review", action="store_true",
-                      help="mark rules no checker covers as unenforceable instead of having Claude review commits against them")
-    amend.add_argument("--backend", choices=["auto", "api", "claude-code"], default="auto",
-                       help="how to reach Claude: the API key, or your Claude Code login (auto: API key if set)")
-    amend.add_argument("--model", default=None, help="Claude model for extraction (default: claude-opus-5-5)")
+                      help="mark rules no checker covers as unenforceable instead of using LLM review on commits")
+    amend.add_argument(
+        "--backend",
+        choices=["auto", "anthropic", "api", "openai", "gemini", "claude-code", "codex-cli", "gemini-cli", "offline"],
+        default="auto",
+        help="LLM backend for extraction (auto: configured API key or installed agent CLI)",
+    )
+    amend.add_argument("--model", default=None, help="LLM model override for the selected backend")
     amend.add_argument("--answer", action="append", default=[], metavar="Q1=2", help="answer a question (1-based option)")
     amend.add_argument("--unattended", action="store_true", help="ask nothing; take the conservative reading")
     amend.add_argument("--yes", action="store_true", help="add the rules without asking for approval")
@@ -86,8 +94,15 @@ def _parser() -> argparse.ArgumentParser:
     undo = sub.add_parser("undo", help="put the working tree back to a restore point (default: the latest)")
     undo.add_argument("id", nargs="?", type=int, help="snapshot number (see `covenant snapshots`)")
     undo.add_argument("--yes", action="store_true", help="don't ask for confirmation")
-    init = sub.add_parser("init", help="set up a repo: validate, install git and Claude Code hooks, start")
-    init.add_argument("--no-claude", action="store_true", help="skip the Claude Code hooks")
+    init = sub.add_parser("init", help="set up a repo: validate, install git and agent hooks, start")
+    init.add_argument(
+        "--harness",
+        action="append",
+        default=[],
+        choices=["auto", "all", "none", *harnesses.HARNESS_NAMES],
+        help="agent harness(es) to install hooks for (default: auto-detect, falling back to claude); repeatable",
+    )
+    init.add_argument("--no-claude", action="store_true", help="skip the Claude Code hooks (or all harnesses when --harness is unset)")
     init.add_argument("--no-git", action="store_true", help="skip the git hooks")
     init.add_argument("--local", action="store_true", help="write Claude hooks to .claude/settings.local.json")
     init.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
@@ -100,10 +115,16 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--preview", action="store_true",
                        help="report what a commit would face, with no side effects (no rollback, no logging)")
     sub.add_parser("install-hooks", help="install git pre-commit and pre-push hooks")
-    claude = sub.add_parser("install-claude", help="install Claude Code hooks")
+    ih = sub.add_parser("install-harness", help="install native hooks for a coding agent harness")
+    ih.add_argument("harness", choices=[*harnesses.HARNESS_NAMES, "all"], help="target harness (or 'all')")
+    ih.add_argument("--local", action="store_true", help="for claude: write to .claude/settings.local.json")
+    ih.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
+    claude = sub.add_parser("install-claude", help="install Claude Code hooks (alias for `install-harness claude`)")
     claude.add_argument("--local", action="store_true", help="write to .claude/settings.local.json")
     claude.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
-    sub.add_parser("claude-hook", help="called by Claude Code hooks (reads JSON on stdin)")
+    ah = sub.add_parser("agent-hook", help="called by native agent harness hooks (reads JSON on stdin)")
+    ah.add_argument("harness", choices=list(harnesses.HARNESS_NAMES), help="agent harness name")
+    sub.add_parser("claude-hook", help="called by Claude Code hooks (alias for `agent-hook claude`)")
     sub.add_parser("mcp", help="run the MCP server on stdio (for Cursor, Codex and other agents)")
     bench = sub.add_parser("bench", help="CovenantBench: run and score benchmark tasks").add_subparsers(dest="bench_cmd", required=True)
     brun = bench.add_parser("run", help="run tasks and append results to a JSONL file")
@@ -179,7 +200,12 @@ def _only_setup_staged(repo: Path, covenant_path: Path) -> bool:
         rel_covenant = covenant_path.resolve().relative_to(repo.resolve()).as_posix()
     except ValueError:
         rel_covenant = None
-    setup = {rel_covenant, ".claude/settings.json", ".claude/settings.local.json"}
+    setup: set[str | None] = {rel_covenant}
+    for cfg in harness_config_files(repo):
+        try:
+            setup.add(cfg.resolve().relative_to(repo.resolve()).as_posix())
+        except ValueError:
+            pass
     return bool(staged) and staged <= setup
 
 
@@ -210,17 +236,49 @@ def _install_git_hooks(repo: Path, covenant_path: Path, state_dir: str | None) -
     return 0
 
 
-def _install_claude(repo: Path, state_dir: str | None, local: bool, fast: bool = True) -> int:
-    name = "settings.local.json" if local else "settings.json"
-    path = claude_code.install(repo, repo / ".claude" / name, Path(state_dir).resolve() if state_dir else None, fast=fast)
-    print(f"installed Claude Code hooks in {path}", file=sys.stderr)
-    if not claude_code.importable_outside_source():
+def _install_harnesses(repo: Path, names: list[str], state_dir: str | None, local: bool, fast: bool = True) -> int:
+    resolved_state = Path(state_dir).resolve() if state_dir else None
+    installed_any = False
+    for name in names:
+        adapter = harnesses.get_harness(name)
+        path = adapter.install(repo, resolved_state, local=local, fast=fast)
+        print(f"installed {adapter.label} hooks in {path}", file=sys.stderr)
+        note = getattr(adapter, "install_note", None)
+        if note:
+            print(f"covenant: note: {note}", file=sys.stderr)
+        installed_any = True
+    if installed_any and not claude_code.importable_outside_source():
         print(
             "covenant: warning: the hooks run `python -m covenant`, but this Python can't import covenant "
             "from another folder. Install it with `pip install covenant-agents`, or `pip install -e .` in a checkout.",
             file=sys.stderr,
         )
     return 0
+
+
+def _install_claude(repo: Path, state_dir: str | None, local: bool, fast: bool = True) -> int:
+    return _install_harnesses(repo, ["claude"], state_dir, local, fast=fast)
+
+
+def _select_init_harnesses(repo: Path, requested: list[str], no_claude: bool) -> list[str]:
+    if not requested:
+        if no_claude:
+            return []
+        return harnesses.detect_harnesses(repo)
+    chosen: list[str] = []
+    for item in requested:
+        if item == "none":
+            return []
+        if item == "all":
+            chosen.extend(harnesses.HARNESS_NAMES)
+        elif item == "auto":
+            chosen.extend(harnesses.detect_harnesses(repo))
+        else:
+            chosen.append(item)
+    deduped = list(dict.fromkeys(chosen))
+    if no_claude:
+        deduped = [h for h in deduped if h != "claude"]
+    return deduped
 
 
 def _ci(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
@@ -518,7 +576,7 @@ def _compile(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
     except CompileError as exc:
         print(f"covenant: {exc}", file=sys.stderr)
         return 3
-    note = endpoint_note() if isinstance(extractor, LLMExtractor) else None
+    note = endpoint_note(backend="anthropic" if isinstance(extractor, LLMExtractor) else extractor.name)
     if note:
         print(f"covenant: warning: {note}", file=sys.stderr)
     try:
@@ -572,6 +630,12 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     repo = Path(args.repo).resolve()
     covenant_path = Path(args.covenant).resolve() if args.covenant else repo / "covenant.yaml"
+
+    if args.command == "agent-hook":
+        output, code = harnesses.run_harness_hook(args.harness, sys.stdin.read(), repo, args.state_dir, args.covenant)
+        if output:
+            print(json.dumps(output))
+        return code
 
     if args.command == "claude-hook":
         output, code = claude_code.run_hook(sys.stdin.read(), repo, args.state_dir, args.covenant)
@@ -667,6 +731,9 @@ def main(argv: list[str] | None = None) -> int:
         return 3 if errors else 0
     if args.command == "install-hooks":
         return _install_git_hooks(repo, covenant_path, args.state_dir)
+    if args.command == "install-harness":
+        targets = list(harnesses.HARNESS_NAMES) if args.harness == "all" else [args.harness]
+        return _install_harnesses(repo, targets, args.state_dir, args.local, not args.no_fast_hooks)
     if args.command == "install-claude":
         return _install_claude(repo, args.state_dir, args.local, not args.no_fast_hooks)
     if args.command == "init":
@@ -677,8 +744,9 @@ def main(argv: list[str] | None = None) -> int:
             return 3
         if not args.no_git and _install_git_hooks(repo, covenant_path, args.state_dir):
             return 3
-        if not args.no_claude:
-            _install_claude(repo, args.state_dir, args.local, not args.no_fast_hooks)
+        selected = _select_init_harnesses(repo, args.harness, args.no_claude)
+        if selected:
+            _install_harnesses(repo, selected, args.state_dir, args.local, not args.no_fast_hooks)
         session = Runtime(covenant, repo, args.state_dir, covenant_path=covenant_path).start()
         state = args.state_dir or default_state_dir(repo)
         print(f"covenant: {len(covenant.enforced())} rules enforced; state in {state}", file=sys.stderr)
@@ -703,6 +771,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{c.id} {c.kind.value} [{c.status.value}] {c.checker}: {c.source_span!r}")
             print(f"state: {runtime.state_dir}")
             print(f"trace: {len(runtime.trace)} events; blocks so far: {dict(runtime.block_counts)}")
+            active_harnesses = [h["id"] for h in harnesses.harness_status(repo) if h["installed"]]
+            if active_harnesses:
+                print(f"harnesses: {', '.join(active_harnesses)}")
+            for cid, b in runtime.budget_usage().items():
+                if b.get("cost_unavailable"):
+                    print(f"note: {cid} cost budget has no token telemetry from the active harness yet")
             if runtime.repo_covenant_changed():
                 print("note: covenant.yaml differs from the approved copy; run `covenant start` to approve it")
             return 0
