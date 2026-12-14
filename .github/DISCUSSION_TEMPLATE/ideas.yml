@@ -1,0 +1,23 @@
+title: "[Idea]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share an idea for Covenant — new rule concepts, checkers, harness integrations, benchmarks, or developer experience improvements.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What's your idea?
+      description: Describe the idea and why it would be valuable for teams running coding agents.
+    validations:
+      required: true
+
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Example use case
+      description: Show a concrete scenario, instruction, or workflow where this would help.
+    validations:
+      required: false

@@ -1,0 +1,23 @@
+title: "[Show and tell]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share custom `covenant.yaml` rules, rule packs, multi-harness setups, CI workflows, or catches where Covenant stopped an agent mistake!
+
+  - type: textarea
+    id: showcase
+    attributes:
+      label: What did you build or catch?
+      description: Tell the community what you set up and how it worked in practice.
+    validations:
+      required: true
+
+  - type: textarea
+    id: config
+    attributes:
+      label: Rules or configuration (optional)
+      description: Share a redacted `covenant.yaml`, pack, or hook setup others can learn from.
+      render: yaml
+    validations:
+      required: false
