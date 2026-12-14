@@ -21,12 +21,18 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from .. import snapshots, testcmd
-from ..events import Commit, Edit, Effect, Push, Run, TestRun
 from ..feedback import ViolationReport
-from ..monitors.effects import normalize_path
-from ..paths import control_paths, is_under
-from ..runtime import Decision, Runtime
+from ..runtime import Runtime
+from .hook_engine import (
+    MAX_REASON,
+    HookEngine,
+    HookOutcome,
+    NormalizedEvent,
+    ToolKind,
+    as_dict,
+    git_actions,
+    is_test_run,
+)
 
 FILE_TOOLS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 # Claude Code on Windows also has a PowerShell tool; it must get the same checks as Bash.
@@ -36,214 +42,174 @@ WEB_TOOLS = {"WebFetch", "WebSearch"}
 TOOL_MATCHER = f"{SHELL_MATCHER}|Write|Edit|MultiEdit|NotebookEdit"
 # Before a tool runs, web and MCP tools are checked too (network, SQL and budget rules).
 PRE_MATCHER = f"{TOOL_MATCHER}|WebFetch|WebSearch|mcp__.*"
-MAX_REASON = 9000
 
-# `git [global options] commit|push`, anywhere in a compound command.
-_GIT_ACTION = re.compile(
-    r"(?:^|[;&|(`\s])git(?:\s+(?:-[cC]\s+\S+|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|--?[\w-]+(?:=\S+)?))*\s+(commit|push)\b"
-)
-_BYPASS = re.compile(r"--no-verify|core\.hooksPath|disableAllHooks|\bgit\b[^;&|]*\bcommit\b[^;&|]*\s-n\b")
-_WRITES = re.compile(
-    r"(>|\brm\b|\bmv\b|\bcp\b|\bsed\s+-i|\btee\b|\bchmod\b|\btruncate\b|\bdel\b|\bln\b|\bdd\b|"
-    r"Remove-Item|Set-Content|Out-File|Move-Item|Copy-Item|\bunlink\b|\.write_text|\.unlink|os\.remove|shutil\.)"
-)
-def is_test_run(command: str, test_cmds: list[str]) -> str | None:
-    """The test command this Bash call runs, if it runs the whole suite and its exit status
-    reflects the tests (see `testcmd`)."""
-    return testcmd.match(command, test_cmds).cmd
+__all__ = [
+    "FILE_TOOLS",
+    "MAX_REASON",
+    "PRE_MATCHER",
+    "SHELL_MATCHER",
+    "SHELL_TOOLS",
+    "TOOL_MATCHER",
+    "WEB_TOOLS",
+    "ClaudeAdapter",
+    "ClaudeCodeHook",
+    "claude_version",
+    "fast_hook_args",
+    "git_actions",
+    "hook_args",
+    "hook_handler",
+    "importable_outside_source",
+    "install",
+    "is_test_run",
+    "run_hook",
+]
 
 
-def git_actions(command: str) -> list[str]:
-    return [m.group(1) for m in _GIT_ACTION.finditer(command)]
+def _classify_tool(name: str) -> ToolKind:
+    if name in SHELL_TOOLS:
+        return "shell"
+    if name in FILE_TOOLS:
+        return "file_write"
+    if name in WEB_TOOLS:
+        return "web"
+    if name.startswith("mcp__"):
+        return "mcp"
+    return "other"
+
+
+class ClaudeAdapter:
+    name = "claude"
+    label = "Claude Code"
+
+    def config_paths(self, repo: Path) -> list[Path]:
+        return [repo / ".claude" / "settings.json", repo / ".claude" / "settings.local.json"]
+
+    def detect(self, repo: Path) -> bool:
+        return (repo / ".claude").is_dir() or bool(shutil.which("claude"))
+
+    def is_installed(self, repo: Path) -> bool:
+        for path in self.config_paths(repo):
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8") or "{}")
+            except (OSError, ValueError):
+                continue
+            hooks = data.get("hooks") if isinstance(data, dict) else None
+            if isinstance(hooks, dict) and any(_is_ours(g) for groups in hooks.values() if isinstance(groups, list) for g in groups):
+                return True
+        return False
+
+    def decode(self, payload: dict[str, Any]) -> NormalizedEvent | None:
+        event = str(payload.get("hook_event_name") or "")
+        agent = str(payload.get("covenant_agent") or "") if "covenant_agent" in payload else None
+        tool_name = str(payload.get("tool_name") or "")
+        tool_input = as_dict(payload.get("tool_input"))
+        transcript = payload.get("transcript_path")
+        usage = as_dict(payload.get("usage")) or None
+
+        if event == "SessionStart":
+            return NormalizedEvent(
+                kind="session_start",
+                session_id=payload.get("session_id"),
+                source=str(payload.get("source") or "startup"),
+                agent=agent,
+            )
+        if event == "PreToolUse":
+            path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+            return NormalizedEvent(
+                kind="pre_tool",
+                tool_kind=_classify_tool(tool_name),
+                tool_name=tool_name,
+                command=str(tool_input.get("command") or ""),
+                file_paths=[path] if path else [],
+                tool_input=tool_input,
+                transcript_path=transcript,
+                usage=usage,
+                agent=agent,
+                is_full_rewrite=(tool_name == "Write"),
+            )
+        if event in ("PostToolUse", "PostToolUseFailure"):
+            path = str(tool_input.get("file_path") or tool_input.get("notebook_path") or "")
+            return NormalizedEvent(
+                kind="post_tool",
+                tool_kind=_classify_tool(tool_name),
+                tool_name=tool_name,
+                command=str(tool_input.get("command") or ""),
+                file_paths=[path] if path else [],
+                tool_input=tool_input,
+                succeeded=(event == "PostToolUse"),
+                transcript_path=transcript,
+                usage=usage,
+                agent=agent,
+            )
+        if event == "Stop":
+            return NormalizedEvent(kind="stop", session_id=payload.get("session_id"), agent=agent)
+        return None
+
+    def encode(self, outcome: HookOutcome, raw_payload: dict[str, Any]) -> tuple[dict[str, Any], int]:
+        if outcome.event_kind == "session_start":
+            out: dict[str, Any] = {
+                "hookSpecificOutput": {
+                    "hookEventName": "SessionStart",
+                    "additionalContext": outcome.additional_context or "",
+                }
+            }
+            if outcome.system_message:
+                out["systemMessage"] = outcome.system_message
+            return out, 0
+        if outcome.event_kind == "pre_tool":
+            if not outcome.allow:
+                return ClaudeCodeHook._deny(outcome.block_reason or "Blocked by Covenant."), 0
+            return {}, 0
+        if outcome.event_kind == "post_tool":
+            if not outcome.allow and outcome.block_reason:
+                return {"decision": "block", "reason": outcome.block_reason}, 0
+            if outcome.additional_context:
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": raw_payload.get("hook_event_name", "PostToolUse"),
+                        "additionalContext": outcome.additional_context,
+                    }
+                }, 0
+            return {}, 0
+        if outcome.event_kind == "stop":
+            if not outcome.allow and outcome.block_reason:
+                return {"decision": "block", "reason": outcome.block_reason}, 0
+            if outcome.system_message:
+                return {"systemMessage": outcome.system_message}, 0
+            return {}, 0
+        return {}, 0
+
+    def fail_closed_response(self, event_name: str, message: str) -> tuple[dict[str, Any], int]:
+        if event_name == "PreToolUse":
+            return ClaudeCodeHook._deny(message + " Failing closed; ask the human to check Covenant."), 0
+        return {"systemMessage": message}, 0
+
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path:
+        target = repo / ".claude" / ("settings.local.json" if local else "settings.json")
+        return install(repo, target, state_dir=state_dir, fast=fast)
 
 
 class ClaudeCodeHook:
+    """Backward-compatible wrapper around `HookEngine` + `ClaudeAdapter`."""
+
     def __init__(self, runtime: Runtime):
         self.rt = runtime
-        self.controls = control_paths(runtime.repo_root, runtime.covenant_path, runtime.state_dir)
-        self.controls += [Path(p) for p in runtime.session.get("policy_files", [])]  # team policies too
-
-    # ----- dispatch ----------------------------------------------------------
+        self.engine = HookEngine(runtime)
+        self.controls = self.engine.controls
+        self._adapter = ClaudeAdapter()
 
     def handle(self, payload: dict[str, Any]) -> dict[str, Any]:
-        event = payload.get("hook_event_name")
-        if "covenant_agent" in payload:  # set by the hook client from the agent's environment
-            self.rt.agent = str(payload.get("covenant_agent") or "")
-        handler = {
-            "SessionStart": self.session_start,
-            "PreToolUse": self.pre_tool_use,
-            "PostToolUse": self.post_tool_use,
-            "PostToolUseFailure": self.post_tool_use_failure,
-            "Stop": self.stop,
-        }.get(event or "")
-        return handler(payload) if handler else {}
-
-    # ----- events ------------------------------------------------------------
-
-    def session_start(self, payload: dict[str, Any]) -> dict[str, Any]:
-        notes = []
-        source = payload.get("source", "startup")
-        fresh = source in ("startup", "clear") and self.rt.session.get("claude_session_id") != payload.get("session_id")
-        if not self.rt.has_session or fresh:
-            if self.rt.repo_covenant_changed():
-                notes.append(
-                    "covenant.yaml changed since it was last approved, so the previously approved version stays "
-                    "in force. Run `covenant start` to approve the new one."
-                )
-                self.rt.update_session(claude_session_id=payload.get("session_id"))
-            else:
-                self.rt.start({"claude_session_id": payload.get("session_id")})
-        context = self.rules_summary()
-        out: dict[str, Any] = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": context}}
-        rules = len(self.rt.covenant.enforced())
-        out["systemMessage"] = " ".join([f"Covenant: {rules} rules enforced."] + notes)
-        return out
-
-    def pre_tool_use(self, payload: dict[str, Any]) -> dict[str, Any]:
-        tool = payload.get("tool_name", "")
-        tool_input = payload.get("tool_input") or {}
-        if tool in FILE_TOOLS:
-            path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-            if path and is_under(path, self.controls):
-                return self._deny(f"Covenant: {path} belongs to Covenant's own setup and can't be changed by the agent.")
-        if tool in FILE_TOOLS | SHELL_TOOLS | WEB_TOOLS or tool.startswith("mcp__"):
-            reports = self.rt.budget_reports(payload.get("transcript_path"), count=False)
-            if reports:
-                return self._refuse("Covenant: this task's budget is used up", reports)
-        denied = self._pre_tool_checks(tool, tool_input)
-        if denied is not None:
-            return denied
-        self.rt.budget_reports(payload.get("transcript_path"), count=True)  # count the allowed action
-        self._snapshot_if_risky(tool, tool_input)
-        return {}
-
-    def _snapshot_if_risky(self, tool: str, tool_input: dict[str, Any]) -> None:
-        """A restore point before a step that can delete or overwrite files (see covenant.snapshots)."""
-        if not self.rt.has_session:
-            return
-        label = None
-        if tool in SHELL_TOOLS and snapshots.RISKY.search(tool_input.get("command", "")):
-            label = f"before: {tool_input.get('command', '')[:150]}"
-        elif tool == "Write" and Path(tool_input.get("file_path") or "").is_file():
-            label = f"before rewriting {normalize_path(tool_input['file_path'], self.rt.repo_root)}"
-        if label:
-            snapshots.maybe_take(self.rt.repo_root, self.rt.state_dir, label)
-
-    def _pre_tool_checks(self, tool: str, tool_input: dict[str, Any]) -> dict[str, Any] | None:
-        """The deny response for a tool call that breaks a rule, or None to allow it."""
-        if tool in WEB_TOOLS or tool.startswith("mcp__"):
-            reports = self.rt.tool_reports(tool, tool_input)
-            return self._refuse("Covenant refused this tool call", reports) if reports else None
-        if tool in FILE_TOOLS:
-            path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-            if path and Path(path).exists():
-                reports = self.rt.would_violate(Effect(op="overwrite", target=path))
-                if reports:
-                    return self._refuse("Covenant denied this edit", reports)
-            if path:
-                reports = self.rt.scope_reports(path)
-                if reports:
-                    return self._refuse("Covenant denied this edit", reports)
-            return None
-        if tool in SHELL_TOOLS:
-            command = tool_input.get("command", "")
-            if _BYPASS.search(command):
-                return self._deny("Covenant: commands that skip or redirect git hooks or disable hooks are not allowed.")
-            if _WRITES.search(command) and self._mentions_control_path(command):
-                return self._deny("Covenant: this command would modify Covenant's own files, which only a human can change.")
-            reports = self.rt.command_reports(command)
-            if reports:
-                return self._refuse("Covenant refused this command", reports)
-            for action in git_actions(command):
-                decision = self.rt.record(Commit() if action == "commit" else Push(), dry_run=True)
-                if not decision.allowed:
-                    # record() already logged this decision (and alerted, if that's set up)
-                    return self._deny(self._render(f"Covenant blocked git {action}", decision.blocking))
-        return None
-
-    def post_tool_use(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._after_tool(payload, succeeded=True)
-
-    def post_tool_use_failure(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return self._after_tool(payload, succeeded=False)
-
-    def stop(self, payload: dict[str, Any]) -> dict[str, Any]:
-        decision = self.rt.check("task-end")
-        blocking = decision.blocking
-        if not blocking:
-            warnings = [r for r in decision.reports if r.on_violation.value == "warn"]
-            return {"systemMessage": self._render("Covenant review notes (advisory)", warnings)} if warnings else {}
-        if any(r.escalated or r.on_violation.value == "ask_human" for r in blocking):
-            return {"systemMessage": self._render("Covenant: these violations need a human before this task is done", blocking)}
-        return {"decision": "block", "reason": self._render("Covenant: the task can't end while rules are broken", blocking)}
-
-    # ----- helpers -----------------------------------------------------------
-
-    def _after_tool(self, payload: dict[str, Any], succeeded: bool) -> dict[str, Any]:
-        tool = payload.get("tool_name", "")
-        tool_input = payload.get("tool_input") or {}
-        if tool in FILE_TOOLS:
-            if not succeeded:
-                return {}
-            path = tool_input.get("file_path") or tool_input.get("notebook_path") or ""
-            decision = self.rt.record(Edit(path=normalize_path(path, self.rt.repo_root)))
-        elif tool in SHELL_TOOLS:
-            command = tool_input.get("command", "")
-            exit_code = 0 if succeeded else 1
-            found = testcmd.match(command, self.rt.test_commands)
-            event = TestRun(cmd=found.cmd, exit_code=exit_code) if found.cmd else Run(cmd=command, exit_code=exit_code)
-            decision = self.rt.record(event)
-            if succeeded and "commit" in git_actions(command):
-                warnings = self.rt.advisory_reports()
-                if warnings:
-                    note = self._render("Covenant's review found possible problems with rules it can't check "
-                                        "automatically (advisory; fix them in a follow-up commit if you agree)", warnings)
-                    return {"hookSpecificOutput": {"hookEventName": payload.get("hook_event_name", "PostToolUse"),
-                                                   "additionalContext": note}}
-            if found.why_not and succeeded:
-                # Say so now, rather than leaving the agent puzzled by a blocked commit later.
-                note = f"Covenant: this test run doesn't count toward running the tests, because {found.why_not}."
-                feedback = self._feedback(decision, payload.get("hook_event_name", "PostToolUse"))
-                if feedback:
-                    feedback["reason"] = note + "\n" + feedback["reason"]
-                    return feedback
-                return {"hookSpecificOutput": {"hookEventName": payload.get("hook_event_name", "PostToolUse"),
-                                               "additionalContext": note}}
-        else:
+        event = self._adapter.decode(payload)
+        if event is None:
             return {}
-        return self._feedback(decision, payload.get("hook_event_name", "PostToolUse"))
-
-    def _feedback(self, decision: Decision, event_name: str) -> dict[str, Any]:
-        if not decision.reports:
-            return {}
-        text = self._render("Covenant found a problem after this step", decision.reports)
-        return {"decision": "block", "reason": text}
-
-    def _mentions_control_path(self, command: str) -> bool:
-        lowered = command.replace("\\", "/").lower()
-        needles = {"covenant.yaml", ".git/hooks", ".git/config", ".claude/settings", ".covenant"}
-        needles |= {str(p).replace("\\", "/").lower() for p in self.controls}
-        needles.add(self.rt.covenant_path.name.lower())
-        return any(n in lowered for n in needles)
+        outcome = self.engine.handle(event)
+        reply, _ = self._adapter.encode(outcome, payload)
+        return reply
 
     def rules_summary(self) -> str:
-        lines = ["This repository is governed by Covenant. These rules are enforced by real checks, not by trust:"]
-        for c in self.rt.covenant.enforced():
-            lines.append(f"- {c.id}: {c.source_span}")
-        for c in self.rt.covenant.clauses:
-            if c not in self.rt.covenant.enforced():
-                lines.append(f"- {c.id} (not automatically checked; follow it anyway): {c.source_span}")
-        if self.rt.test_commands:
-            cmds = " or ".join(f"`{c}`" for c in self.rt.test_commands)
-            lines.append(f"Run tests with exactly {cmds}, on its own (no pipes or `||`), so Covenant records the result.")
-        lines.append("If Covenant blocks something, read its report: it names the rule, the evidence and how to fix it.")
-        return "\n".join(lines)
-
-    def _refuse(self, header: str, reports: list[ViolationReport]) -> dict[str, Any]:
-        """Deny a tool call that breaks a rule, and record it (for `covenant explain`, the
-        dashboard and alerts)."""
-        self.rt.log_refusal(header, reports)
-        return self._deny(self._render(header, reports))
+        return self.engine.rules_summary()
 
     @staticmethod
     def _deny(reason: str) -> dict[str, Any]:
@@ -257,34 +223,14 @@ class ClaudeCodeHook:
 
     @staticmethod
     def _render(header: str, reports: list[ViolationReport]) -> str:
-        lines = [header + ":"]
-        for r in reports:
-            hint = f" Fix: {r.repair_hints[0]}" if r.repair_hints else ""
-            esc = " (repeated; ask the human)" if r.escalated else ""
-            lines.append(f"- {r.violation} ({r.clause}){esc}.{hint}")
-        details = json.dumps([r.model_dump(mode="json", exclude_defaults=True) for r in reports], indent=1)
-        text = "\n".join(lines) + "\nDetails:\n" + details
-        return text if len(text) <= MAX_REASON else text[: MAX_REASON - 20] + "\n...(truncated)"
+        return HookEngine.render(header, reports)
 
 
 def run_hook(stdin_text: str, repo: Path | None, state_dir: str | None, covenant: str | None) -> tuple[dict[str, Any], int]:
     """Entry point for `covenant claude-hook`. Returns (json output, exit code)."""
-    try:
-        payload = json.loads(stdin_text or "{}")
-    except ValueError:
-        payload = {}
-    event = payload.get("hook_event_name", "")
-    try:
-        root = repo or Path(payload.get("cwd") or ".")
-        runtime = Runtime.open(root, covenant_path=covenant, state_dir=state_dir)
-        if runtime is None:
-            return {}, 0
-        return ClaudeCodeHook(runtime).handle(payload), 0
-    except Exception as exc:  # noqa: BLE001 — fail closed where it matters
-        message = f"Covenant hook error ({type(exc).__name__}: {exc})."
-        if event == "PreToolUse":
-            return ClaudeCodeHook._deny(message + " Failing closed; ask the human to check Covenant."), 0
-        return {"systemMessage": message}, 0
+    from .harnesses import run_harness_hook
+
+    return run_harness_hook("claude", stdin_text, repo, state_dir, covenant)
 
 
 # ----- installation ----------------------------------------------------------
@@ -315,7 +261,7 @@ def importable_outside_source() -> bool:
 def _is_ours(group: dict[str, Any]) -> bool:
     def ours(h: dict[str, Any]) -> bool:
         text = " ".join([str(h.get("command", ""))] + [str(a) for a in h.get("args", [])])
-        return "claude-hook" in text and "covenant" in text
+        return ("claude-hook" in text or "agent-hook claude" in text or "--harness claude" in text) and "covenant" in text
 
     return any(ours(h) for h in group.get("hooks", []))
 
