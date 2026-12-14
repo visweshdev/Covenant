@@ -167,7 +167,14 @@
         "covenant.offlineCompile": {
           "type": "boolean",
           "default": false,
-          "description": "Compile instructions with the offline extractor instead of Claude.",
+          "description": "Always compile instructions with the offline pattern extractor instead of an LLM.",
+          "scope": "resource"
+        },
+        "covenant.compilerBackend": {
+          "type": "string",
+          "enum": ["auto", "offline", "anthropic", "openai", "gemini", "claude-code", "codex-cli", "gemini-cli"],
+          "default": "auto",
+          "description": "Default LLM backend for drafting rules (`auto` prompts you or picks your configured key/CLI).",
           "scope": "resource"
         }
       }

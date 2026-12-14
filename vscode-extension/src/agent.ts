@@ -2,6 +2,15 @@ export const mcpClients = [
   { id: "vscode", label: "VS Code / Copilot", file: ".vscode/mcp.json" },
   { id: "cursor", label: "Cursor", file: ".cursor/mcp.json" },
   { id: "codex", label: "Codex", file: "~/.codex/config.toml" },
+  { id: "gemini", label: "Gemini CLI", file: ".gemini/settings.json" },
+] as const;
+
+export const hookHarnesses = [
+  { id: "claude", label: "Claude Code", file: ".claude/settings.local.json" },
+  { id: "cursor", label: "Cursor", file: ".cursor/hooks.json" },
+  { id: "gemini", label: "Gemini CLI", file: ".gemini/settings.json" },
+  { id: "codex", label: "Codex CLI", file: ".codex/hooks.json" },
+  { id: "copilot", label: "GitHub Copilot / VS Code", file: ".github/hooks/covenant.json" },
 ] as const;
 
 export type McpClient = (typeof mcpClients)[number]["id"];

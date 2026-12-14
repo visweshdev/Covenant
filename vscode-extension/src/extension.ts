@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import * as fs from "fs";
 import * as path from "path";
 import * as vscode from "vscode";
-import { agentHandoff, mcpClients, mcpConfig } from "./agent";
+import { agentHandoff, hookHarnesses, mcpClients, mcpConfig } from "./agent";
 import { CovenantCli, CovenantCliError } from "./cli";
 import { preservePolicies, readPolicy, writeDraft } from "./draft";
 import { protectingClause } from "./glob";
@@ -362,9 +362,18 @@ class Controller implements vscode.Disposable {
 
 async function compilerOptions(ctrl: Controller, local = false): Promise<string[] | undefined> {
   if (local || setting(ctrl.folder, "offlineCompile", false)) return ["--offline"];
+  const configured = setting<string>(ctrl.folder, "compilerBackend", "auto");
+  if (configured === "offline") return ["--offline"];
+  if (configured && configured !== "auto") return ["--backend", configured];
   const pick = await vscode.window.showQuickPick([
     { label: "Compile locally", description: "Uses the offline pattern extractor", flags: ["--offline"] },
-    { label: "Compile with Claude", description: "Sends the instruction and repository context to the configured backend", flags: [] },
+    { label: "Compile with LLM (auto)", description: "Uses configured API key (Anthropic, OpenAI, Gemini) or installed CLI", flags: [] },
+    { label: "OpenAI-compatible API", description: "Uses OPENAI_API_KEY or COVENANT_LLM_BASE_URL", flags: ["--backend", "openai"] },
+    { label: "Google Gemini API", description: "Uses GEMINI_API_KEY / GOOGLE_API_KEY", flags: ["--backend", "gemini"] },
+    { label: "Anthropic API", description: "Uses ANTHROPIC_API_KEY (requires anthropic extra)", flags: ["--backend", "anthropic"] },
+    { label: "Claude Code CLI", description: "Uses your local `claude` login", flags: ["--backend", "claude-code"] },
+    { label: "Codex CLI", description: "Uses your local `codex` login", flags: ["--backend", "codex-cli"] },
+    { label: "Gemini CLI", description: "Uses your local `gemini` login", flags: ["--backend", "gemini-cli"] },
   ], { title: "Covenant: Choose Compiler", ignoreFocusOut: true });
   return pick?.flags;
 }
@@ -611,11 +620,27 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
     })),
     register("covenant.init", (ctrl) => ctrl.act("Set up hooks", async () => {
       const setup = await vscode.window.showQuickPick([
-        { label: "Git hooks", description: "Checks commits and pushes in this repository", args: ["--no-claude"] },
-        { label: "Git and Claude Code hooks", description: "Also checks Claude Code actions in this project", args: ["--local"] },
+        { label: "Git hooks + auto-detected agent hooks", description: "Installs Git hooks and native hooks for detected agents (Cursor, Gemini, Codex, Copilot, Claude)", mode: "auto" as const },
+        { label: "Choose specific agent harnesses…", description: "Select which agent hooks to install alongside Git hooks", mode: "pick" as const },
+        { label: "Git hooks only", description: "Checks commits and pushes in this repository", mode: "git" as const },
       ], { title: "Covenant: Set Up Hooks and Start Task", ignoreFocusOut: true });
       if (!setup || !ctrl.isOpen) return;
-      const code = await ctrl.runLogged("Covenant: setting up hooks…", ["init", ...setup.args]);
+      let args: string[];
+      if (setup.mode === "git") {
+        args = ["init", "--harness", "none"];
+      } else if (setup.mode === "auto") {
+        args = ["init", "--local"];
+      } else {
+        const picked = await vscode.window.showQuickPick(
+          hookHarnesses.map((h) => ({ label: h.label, detail: h.file, id: h.id })),
+          { title: "Covenant: Select Agent Harnesses", canPickMany: true, ignoreFocusOut: true },
+        );
+        if (!picked || !ctrl.isOpen) return;
+        args = picked.length
+          ? ["init", "--local", ...picked.flatMap((p) => ["--harness", p.id])]
+          : ["init", "--harness", "none"];
+      }
+      const code = await ctrl.runLogged("Covenant: setting up hooks…", args);
       if (code !== 0) void ctrl.failure("Repository setup failed.");
       else void vscode.window.showInformationMessage("Covenant task started. See the output for hook setup details.");
     })),
