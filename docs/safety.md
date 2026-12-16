@@ -20,6 +20,7 @@ coverage depends on the rules you approve and the integration that delivers each
 | 🧑‍⚖️ **Hands over** | After 5 blocks of the same rule, or on a rule set to `ask_human`, the agent is stopped and the task is yours |
 | 🔁 **Checks against base rules** | CI uses the rules at the merge base when present and reports changes to them. [CI behavior](ci.md#how-a-pull-request-is-judged) |
 | 🌐 **Local service defaults** | The dashboard and daemon bind to loopback. The HTTP hook server binds to loopback by default and requires a bearer token for hook requests |
+| 🔄 **Scoped self-updates** | Background updates run only from interactive CLI commands against stable PyPI releases, never inside agent/Git hooks, MCP, CI, sandboxes, or editable checkouts; set `COVENANT_NO_UPDATE=1` or run `covenant update --auto off` to opt out |
 
 ## Limits
 

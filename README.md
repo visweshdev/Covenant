@@ -51,7 +51,9 @@ Run this in a Git repository with at least one commit. Review the draft before a
 `covenant.yaml`, especially the inferred API scope, protected paths, and test command.
 `covenant init` installs Git and Claude Code hooks and pins the approved rules for the task.
 Covenant requires Python 3.11+ and Git and supports Windows, macOS, and Linux. The offline
-compiler in this example works without Claude credentials.
+compiler in this example works without Claude credentials. Installed CLIs check PyPI in the
+background and auto-update on stable releases with a one-line notice (`covenant update --auto off`
+or `COVENANT_NO_UPDATE=1` to opt out).
 
 **Already have Git hooks?** Use `covenant init --no-git` and integrate Covenant with your
 hooks. PyPI 0.1.2 replaces existing default hooks, while the current source refuses to

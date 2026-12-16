@@ -73,6 +73,19 @@ Yes, and you should: CI reads it from the base commit. Use `covenant init --loca
 rather not commit the Claude Code hook settings.
 </details>
 
+<details>
+<summary><b>How do automatic updates work, and how do I disable them?</b></summary>
+
+Interactive CLI commands check PyPI (`covenant-agents`) at most once every 6 hours from a
+detached background worker and silently upgrade `pipx`, `uv tool`, virtualenv, and writable
+`pip` installs to the latest **stable** release (pre-releases and yanked versions are ignored).
+On your next terminal command, Covenant prints a one-line notice to `stderr` (never `stdout`).
+Agent hooks, Git hooks, MCP, CI, sandboxes, editable source checkouts, and externally managed
+system Pythons never auto-update. Run `covenant update --auto off` to switch to notify-only
+mode, `covenant update` to upgrade on demand, or set `COVENANT_NO_UPDATE=1` to disable checks
+completely.
+</details>
+
 ## Troubleshooting
 
 | Problem | Fix |

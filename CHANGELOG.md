@@ -6,6 +6,19 @@
 
 ## Unreleased
 
+- **Silent background self-updating & update notices:**
+  - added `src/covenant/updater.py` and `covenant update` (`--check`, `--auto on|off`, `--status`)
+    with throttled 6-hour PyPI checks from a detached Windows-safe background worker, PEP 440
+    pre-release/yanked filtering, atomic state/lockfiles in `~/.covenant/`, and install-method
+    detection (`pipx`, `uv`, `venv`, `pip`; automatically skipping editable checkouts and
+    externally managed Pythons);
+  - interactive CLI commands print once-only update notices to `stderr` (never `stdout`, suppressed
+    for `--format json`, non-TTY, hooks, MCP, CI, and `COVENANT_NO_UPDATE=1`; `COVENANT_AUTO_UPDATE=0`
+    switches to notify-only mode);
+  - `covenant status --format json` exposes cached update metadata (`update`), and the VS Code
+    extension surfaces one-time update notifications plus a **Covenant: Check for Updates** command;
+  - updated `.github/workflows/release.yml` to maintain a moving major tag (`v0`) on stable releases
+    for GitHub Action users.
 - **First-class multi-harness hooks & multi-provider LLM support:**
   - extracted a shared `HookEngine` (`src/covenant/integrations/hook_engine.py`) and added native
     hook adapters and installers for **Cursor** (`.cursor/hooks.json` with `failClosed: true`),
