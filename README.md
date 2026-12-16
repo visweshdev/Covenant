@@ -16,6 +16,7 @@
   <a href="#works-with"><b>Works with</b></a> &nbsp;·&nbsp;
   <a href="#evaluation"><b>Evaluation</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/visweshdev/Covenant/blob/main/docs/README.md"><b>Docs</b></a> &nbsp;·&nbsp;
+  <a href="https://github.com/visweshdev/Covenant/discussions"><b>Discussions</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/visweshdev/Covenant/blob/main/CHANGELOG.md"><b>Changelog</b></a>
 </p>
 
@@ -46,7 +47,7 @@ covenant status
 ```
 
 - **Requirements:** Python 3.11+ and Git (with at least one commit) on Windows, macOS, or Linux. The `--offline` compiler needs no API key or login.
-- **Automatic hook setup:** `covenant init` reviews and pins `covenant.yaml`, installs Git hooks, and wires native hooks for installed coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**). Pass `--harness` to pick specific agents, or `--no-git` if you already manage your own Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
+- **Automatic hook setup:** `covenant init` validates and pins `covenant.yaml`, installs Git hooks, and wires native hooks for detected coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**; falls back to Claude Code when none are detected). Pass `--harness` to pick specific agents, or `--no-git` if you already manage your own Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
 - **Background updates:** Installed CLIs check PyPI in the background and auto-update on stable releases with a one-line notice (`covenant update --auto off` or `COVENANT_NO_UPDATE=1` to opt out).
 
 > **Tip:** Start from a built-in rule pack with `covenant compile --offline --pack hotfix "fix the login crash"`, list packs with `covenant packs`, or generate rule ideas from your Git history with `covenant suggest`.
@@ -140,7 +141,7 @@ For rules no deterministic checker covers, Covenant also includes an optional ad
 </tr>
 <tr>
   <td width="33%" valign="top"><h3>✅ GitHub &amp; CI</h3>The GitHub Action checks PRs against your repo's base rules and posts inline comments on violations. Other CI systems run <code>covenant ci</code>.</td>
-  <td width="33%" valign="top"><h3>🧑‍💻 VS Code</h3>Workspace sidebar with live violations, searchable rules, starter prompts, Python auto-discovery, and one-click hook setup.</td>
+  <td width="33%" valign="top"><h3>🧑‍💻 VS Code</h3>Workspace sidebar with live violations, searchable rules, starter prompts, rule packs, Git suggestions, budget meters, Python auto-discovery, and one-click hook setup.</td>
   <td width="33%" valign="top"><h3>🐳 Docker</h3><code>covenant sandbox</code> isolates the agent behind an HTTP(S) host allowlist proxy with a separate hook state volume.</td>
 </tr>
 </table>
@@ -195,10 +196,12 @@ Agents without native hooks can still report steps with `covenant record` and `c
 
 ## Contributing
 
-Bug reports, new checkers, and benchmark tasks are welcome. See
-[CONTRIBUTING.md](https://github.com/visweshdev/Covenant/blob/main/CONTRIBUTING.md), or
-[SECURITY.md](https://github.com/visweshdev/Covenant/blob/main/SECURITY.md) to report a way
-around Covenant privately.
+Ask questions or share setups in [GitHub Discussions](https://github.com/visweshdev/Covenant/discussions),
+report bugs or unexpected blocks in [Issues](https://github.com/visweshdev/Covenant/issues/new/choose),
+see [CONTRIBUTING.md](https://github.com/visweshdev/Covenant/blob/main/CONTRIBUTING.md) to contribute
+code, checkers, or benchmark tasks, or read
+[SECURITY.md](https://github.com/visweshdev/Covenant/blob/main/SECURITY.md) to report a way around
+Covenant privately.
 
 <br>
 
