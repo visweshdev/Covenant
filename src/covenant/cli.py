@@ -14,7 +14,7 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from . import __version__, policy
+from . import __version__, policy, updater
 from .events import Commit, Edit, Effect, Event, Push, Run
 from .integrations import claude_code, harnesses
 from .ir import Covenant
@@ -165,6 +165,12 @@ def _parser() -> argparse.ArgumentParser:
     dash.add_argument("--read-only", action="store_true", help="don't allow editing or approving rules from the page")
     hook = sub.add_parser("hook", help="called by git hooks")
     hook.add_argument("name", choices=["pre-commit", "pre-push"])
+    upd = sub.add_parser("update", help="check for updates, upgrade Covenant, or toggle background auto-updates")
+    upd.add_argument("--check", action="store_true", help="check PyPI for a newer release without installing")
+    upd.add_argument("--auto", choices=["on", "off"], help="enable or disable silent background auto-updates")
+    upd.add_argument("--status", action="store_true", help="show current update configuration and cached state")
+    upd.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    upd.add_argument("--wait-pid", type=int, default=None, help=argparse.SUPPRESS)
 
     rec = sub.add_parser("record", help="record an event from the harness").add_subparsers(dest="event", required=True)
     rec.add_parser("edit").add_argument("path")
@@ -623,13 +629,81 @@ def _compile(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
     return 0
 
 
+def _update(args: argparse.Namespace) -> int:
+    if args.background:
+        return updater.run_background_update(wait_pid=args.wait_pid)
+    if args.auto is not None:
+        enabled = args.auto == "on"
+        updater.set_auto_update(enabled)
+        print(f"covenant: background auto-update is now {'on' if enabled else 'off'}.")
+        return 0
+    if args.status:
+        from datetime import UTC, datetime
+
+        state = updater.load_state()
+        summary = updater.update_status_summary()
+        last_ts = float(state.get("last_checked_at") or 0.0)
+        checked = datetime.fromtimestamp(last_ts, tz=UTC).strftime("%Y-%m-%dT%H:%M:%SZ") if last_ts > 0 else "never"
+        print(f"version: {summary['current']}")
+        print(f"install_method: {summary['install_method']}")
+        print(f"auto_update: {'on' if updater.auto_update_enabled(state) else 'off'}")
+        print(f"latest: {summary['latest'] or 'unknown'}")
+        print(f"last_checked: {checked}")
+        if state.get("last_error"):
+            print(f"last_error: {state['last_error']}")
+        return 0
+    if args.check:
+        import time
+
+        latest = updater.fetch_latest_version()
+        if latest is None:
+            print("covenant: could not check for updates (offline or PyPI unreachable).", file=sys.stderr)
+            return 1
+        state = updater.load_state()
+        state["last_checked_at"] = time.time()
+        state["latest_version"] = latest
+        state["last_error"] = None
+        try:
+            updater.save_state(state)
+        except OSError:
+            pass
+        if updater.is_newer(latest, __version__):
+            print(f"covenant: {latest} is available (you have {__version__}) — run `covenant update` to upgrade")
+        else:
+            print(f"covenant {__version__} is already up to date.")
+        return 0
+    ok, msg = updater.perform_upgrade()
+    print(msg, file=sys.stdout if ok else sys.stderr)
+    return 0 if ok else 1
+
+
+def _post_cli_update_hook(args: argparse.Namespace) -> None:
+    if args.command not in updater.INTERACTIVE_COMMANDS:
+        return
+    if getattr(args, "format", "text") == "json" or not sys.stderr.isatty():
+        return
+    notice = updater.pop_cli_notice()
+    if notice:
+        print(notice, file=sys.stderr)
+    updater.maybe_spawn_background_check(args.command)
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code page
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = _parser().parse_args(argv)
+    if args.command == "update":
+        return _update(args)
     repo = Path(args.repo).resolve()
     covenant_path = Path(args.covenant).resolve() if args.covenant else repo / "covenant.yaml"
+    try:
+        return _dispatch(args, repo, covenant_path)
+    finally:
+        _post_cli_update_hook(args)
+
+
+def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
 
     if args.command == "agent-hook":
         output, code = harnesses.run_harness_hook(args.harness, sys.stdin.read(), repo, args.state_dir, args.covenant)
