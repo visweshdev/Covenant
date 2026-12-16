@@ -124,6 +124,10 @@
       {
         "command": "covenant.discardDraft",
         "title": "Covenant: Discard Pending Draft"
+      },
+      {
+        "command": "covenant.update",
+        "title": "Covenant: Check for Updates"
       }
     ],
     "menus": {
