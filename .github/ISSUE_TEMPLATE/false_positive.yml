@@ -1,0 +1,91 @@
+name: False positive / unexpected block
+description: Report a checker or hook that flagged or blocked a legitimate change or command.
+title: "[False positive]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve Covenant's precision!
+        Tip: Run `covenant explain` to see the exact rule and evidence that triggered the block.
+
+  - type: dropdown
+    id: checker
+    attributes:
+      label: Checker
+      description: Which checker fired unexpectedly?
+      options:
+        - api_surface_diff
+        - ts_api_surface_diff
+        - source_api_diff
+        - schema_guard
+        - dependency_diff
+        - sqlite_guard
+        - effect_monitor
+        - trace_monitor
+        - scope_guard
+        - secret_scan
+        - test_guard
+        - diff_budget
+        - no_debug_code
+        - no_suppressions
+        - large_files
+        - command_guard
+        - budget
+        - path_owner
+        - llm_review
+        - Other / unsure
+    validations:
+      required: true
+
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language or surface
+      options:
+        - Python
+        - TypeScript / JavaScript
+        - Go
+        - Rust
+        - Java
+        - SQL / Migrations
+        - Shell / Git command
+        - Other / N/A
+    validations:
+      required: false
+
+  - type: textarea
+    id: rule
+    attributes:
+      label: Clause from covenant.yaml
+      description: Paste the rule that fired (redact any private paths or tokens).
+      render: yaml
+    validations:
+      required: true
+
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What was flagged and why it should be allowed
+      description: Include the minimal code diff, file path, or shell command that triggered the rule.
+      placeholder: Widening a parameter type from `str` to `str | None` was flagged as breaking...
+    validations:
+      required: true
+
+  - type: textarea
+    id: explain
+    attributes:
+      label: Output from covenant explain or hook/CI
+      description: Paste the relevant report output (**redact any API keys, tokens, or private data**).
+      render: shell
+    validations:
+      required: false
+
+  - type: input
+    id: version
+    attributes:
+      label: Covenant version
+      description: Output of `covenant --version` (include commit SHA if installed from source).
+      placeholder: "e.g., 0.1.3"
+    validations:
+      required: true
