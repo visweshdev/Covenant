@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .integrations.harnesses import harness_status
 from .runtime import Runtime
+from .updater import update_status_summary
 
 
 def status_json(runtime: Runtime) -> dict:
@@ -28,4 +29,5 @@ def status_json(runtime: Runtime) -> dict:
         "recent_reports": runtime.recent_reports(),
         "harnesses": harness_status(runtime.repo_root),
         "budget_usage": runtime.budget_usage(),
+        "update": update_status_summary(),
     }
