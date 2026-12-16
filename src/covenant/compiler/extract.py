@@ -79,11 +79,15 @@ class LLMExtractor:
         return self._client
 
     def __call__(self, instruction: str, facts: RepoFacts) -> Extraction:
-        anthropic = _anthropic()
+        client = self.client
+        try:
+            anthropic: Any = _anthropic()
+        except CompileError:
+            anthropic = None
 
         user = f"<instruction>\n{instruction}\n</instruction>\n\n<repository>\n{facts.summary()}\n</repository>"
         try:
-            response = self.client.beta.messages.create(
+            response = client.beta.messages.create(
                 model=self.model,
                 max_tokens=16000,
                 betas=["server-side-fallback-2026-07-01"],
@@ -95,22 +99,26 @@ class LLMExtractor:
                 },
                 messages=[{"role": "user", "content": user}],
             )
-        except anthropic.AuthenticationError as exc:
-            raise CompileError("Anthropic API credentials are missing or invalid. Set ANTHROPIC_API_KEY, or use --offline.") from exc
-        except anthropic.PermissionDeniedError as exc:
-            raise CompileError(f"The API key can't use {self.model}: {exc.message}") from exc
-        except anthropic.NotFoundError as exc:
-            raise CompileError(f"Model {self.model!r} not found: {exc.message}") from exc
-        except anthropic.RateLimitError as exc:
-            raise CompileError("Rate limited by the Anthropic API; try again shortly.") from exc
-        except anthropic.BadRequestError as exc:
-            raise CompileError(f"The API rejected the request: {exc.message}") from exc
-        except anthropic.APIStatusError as exc:
-            raise CompileError(f"Anthropic API error {exc.status_code}: {exc.message}") from exc
-        except anthropic.APIConnectionError as exc:
-            raise CompileError("Can't reach the Anthropic API. Check the network, or use --offline.") from exc
-        except anthropic.AnthropicError as exc:  # e.g. no credentials configured at all
-            raise CompileError(f"{exc}. Set ANTHROPIC_API_KEY, or use --offline.") from exc
+        except Exception as exc:
+            if anthropic is None:
+                raise
+            if isinstance(exc, anthropic.AuthenticationError):
+                raise CompileError("Anthropic API credentials are missing or invalid. Set ANTHROPIC_API_KEY, or use --offline.") from exc
+            if isinstance(exc, anthropic.PermissionDeniedError):
+                raise CompileError(f"The API key can't use {self.model}: {exc.message}") from exc
+            if isinstance(exc, anthropic.NotFoundError):
+                raise CompileError(f"Model {self.model!r} not found: {exc.message}") from exc
+            if isinstance(exc, anthropic.RateLimitError):
+                raise CompileError("Rate limited by the Anthropic API; try again shortly.") from exc
+            if isinstance(exc, anthropic.BadRequestError):
+                raise CompileError(f"The API rejected the request: {exc.message}") from exc
+            if isinstance(exc, anthropic.APIStatusError):
+                raise CompileError(f"Anthropic API error {exc.status_code}: {exc.message}") from exc
+            if isinstance(exc, anthropic.APIConnectionError):
+                raise CompileError("Can't reach the Anthropic API. Check the network, or use --offline.") from exc
+            if isinstance(exc, anthropic.AnthropicError):  # e.g. no credentials configured at all
+                raise CompileError(f"{exc}. Set ANTHROPIC_API_KEY, or use --offline.") from exc
+            raise
 
         if response.stop_reason == "refusal":
             raise CompileError("The model declined to process this instruction.")
