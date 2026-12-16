@@ -26,7 +26,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: visweshdev/Covenant@v0.1.2
+      - uses: visweshdev/Covenant@v0.1.3
         with:
           comment: "false"
 ```

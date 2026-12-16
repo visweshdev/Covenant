@@ -4,8 +4,17 @@
 
 ---
 
-## Unreleased
+## 0.1.3 (2026-12-16)
 
+- **VS Code sidebar polish & drafting workflows:**
+  - scoped text wrapping away from buttons/badges, raised the single-column action-grid breakpoint
+    to 300px, spanned odd trailing action buttons, made the tab bar sticky, rendered inline
+    backticks in finding `Fix:` hints as code spans, and deduplicated competing hero CTAs while a
+    draft is pending;
+  - added a live workspace environment card, visible hooks/compiler status strip, budget usage
+    meters, excluded protected path chips, rule packs (`--pack`), Git history suggestions
+    (`covenant suggest`), automatic Python interpreter discovery with `Change Python` in Guide
+    Step 1, and direct links to extension settings and documentation.
 - **Silent background self-updating & update notices:**
   - added `src/covenant/updater.py` and `covenant update` (`--check`, `--auto on|off`, `--status`)
     with throttled 6-hour PyPI checks from a detached Windows-safe background worker, PEP 440

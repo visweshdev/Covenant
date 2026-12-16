@@ -67,7 +67,7 @@ If something is ambiguous, it asks at most three questions about specific things
 > [!TIP]
 > Claude compilation picks the API when `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set.
 > You can also select `--backend claude-code` to use a logged-in Claude Code CLI.
-> For the current source, install the `anthropic` extra to use the API. PyPI 0.1.2 bundles
+> For `0.1.3+`, install the `anthropic` extra (`pip install 'covenant-agents[anthropic]'`) to use the API. PyPI 0.1.2 bundles
 > the SDK. [Compatibility](compatibility.md)
 
 ## 3. Approve and start enforcing
