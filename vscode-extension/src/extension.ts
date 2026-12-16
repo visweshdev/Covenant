@@ -10,6 +10,7 @@ import { clauseLine, FileAccess, isReminder, locate, message } from "./locate";
 import { starters, type Starter } from "./prompts";
 import { selectPython, setting } from "./python";
 import { Sidebar } from "./sidebar";
+import { describeUpdateNotice } from "./update";
 import { workspaceRelative } from "./workspace-path";
 import type { CompileResult, Decision, Report, Status } from "./types";
 
@@ -102,6 +103,7 @@ class Controller implements vscode.Disposable {
   private stateWatcher?: vscode.FileSystemWatcher;
   private watchedStateDir?: string;
   private warnedNotInstalled = false;
+  private readonly seenUpdateNotices = new Set<string>();
   private readonly resources: vscode.Disposable[] = [];
   private disposed = false;
   private activeAction?: string;
@@ -246,6 +248,7 @@ class Controller implements vscode.Disposable {
       this.checkedAt = preview ? new Date().toISOString() : undefined;
       this.warnedNotInstalled = false;
       this.watchState(this.status.state_dir);
+      this.notifyUpdate();
     } catch (err) {
       if (this.disposed) return;
       const text = err instanceof Error ? err.message : String(err);
@@ -269,6 +272,19 @@ class Controller implements vscode.Disposable {
     this.missingPython = undefined;
     this.render();
     this.publish();
+  }
+
+  private notifyUpdate(): void {
+    const notice = describeUpdateNotice(this.status?.update, this.seenUpdateNotices);
+    if (!notice) return;
+    this.seenUpdateNotices.add(notice.key);
+    if (notice.action) {
+      void vscode.window.showInformationMessage(notice.message, notice.action).then((pick) => {
+        if (pick === notice.action) void vscode.commands.executeCommand("covenant.update");
+      });
+    } else {
+      void vscode.window.showInformationMessage(notice.message);
+    }
   }
 
   private render(): void {
@@ -587,7 +603,16 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
       await vscode.env.clipboard.writeText(agentHandoff);
       void vscode.window.showInformationMessage("Covenant agent handoff copied.");
     }),
-    register("covenant.selectPython", (ctrl) => selectPython(ctrl.folder)),
+    register("covenant.selectPython", async (ctrl) => {
+      if ((await selectPython(ctrl.folder)) === "unchanged") await ctrl.refresh();
+    }),
+    register("covenant.update", (ctrl) => ctrl.act("Check for updates", async () => {
+      const result = await ctrl.cli.run(["update"], 180_000);
+      const summary = (result.stdout || result.stderr).trim().split(/\r?\n/).pop() || "Update check finished.";
+      output.appendLine(summary);
+      if (result.code === 0) void vscode.window.showInformationMessage(summary);
+      else void ctrl.failure(summary);
+    })),
     vscode.commands.registerCommand("covenant.showLog", () => output.show()),
     vscode.commands.registerCommand("covenant.copyStarter", async (id?: string) => {
       const starter = id === undefined ? await chooseStarter() : starters.find((item) => item.id === id);

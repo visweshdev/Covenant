@@ -45,6 +45,14 @@ export interface HarnessInfo {
   config_path: string;
 }
 
+export interface UpdateInfo {
+  current: string;
+  latest?: string | null;
+  auto_update: boolean;
+  install_method: string;
+  updated_from?: string | null;
+}
+
 export interface Status {
   repo: string;
   covenant_path: string;
@@ -62,6 +70,7 @@ export interface Status {
   recent_reports: LoggedDecision[];
   harnesses?: HarnessInfo[];
   budget_usage?: Record<string, Record<string, unknown>>;
+  update?: UpdateInfo;
 }
 
 export interface CompileQuestion {
