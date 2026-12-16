@@ -4,13 +4,24 @@
   const SVG_NS = "http://www.w3.org/2000/svg";
   const INSTALL_COMMAND = "python -m pip install covenant-agents";
   const BUSY_ACTIONS = new Set([
-    "compile", "approve", "init", "python", "test", "amend", "draftStarter", "saveDraft", "discardDraft",
+    "compile", "approve", "init", "python", "test", "amend",
+    "draftStarter", "draftPack", "suggest", "saveDraft", "discardDraft",
   ]);
   const COPY_ACTIONS = new Set(["copyInstall", "copyStarter", "copyMcp", "copyHandoff"]);
   const RULE_KINDS = {
     EffectProhibition: "Prohibition",
     SemanticInvariant: "Invariant",
     TemporalObligation: "Obligation",
+  };
+  const COMPILER_LABELS = {
+    auto: "Auto",
+    offline: "Offline",
+    anthropic: "Anthropic",
+    openai: "OpenAI-compatible",
+    gemini: "Google Gemini",
+    "claude-code": "Claude Code CLI",
+    "codex-cli": "Codex CLI",
+    "gemini-cli": "Gemini CLI",
   };
   const TAB_ORDER = ["overview", "rules", "guide"];
   const TABS = { overview: "Overview", rules: "Rules", guide: "Guide" };
@@ -105,6 +116,34 @@
         ["path", { d: "M9.5 1.8H4.2a1.2 1.2 0 0 0-1.2 1.2v10a1.2 1.2 0 0 0 1.2 1.2h7.6a1.2 1.2 0 0 0 1.2-1.2V5.3Z" }],
         ["path", { d: "M9.5 1.8v3.5H13" }],
       ],
+      sparkles: [
+        ["path", { d: "M8 1.8 9.3 5.7 13.2 7 9.3 8.3 8 12.2 6.7 8.3 2.8 7 6.7 5.7Z" }],
+        ["path", { d: "M12.6 11.2v2.4M11.4 12.4h2.4" }],
+      ],
+      layers: [
+        ["path", { d: "M8 2.2 13.6 5.4 8 8.6 2.4 5.4Z" }],
+        ["path", { d: "M2.4 8.3 8 11.5l5.6-3.2" }],
+        ["path", { d: "M2.4 11 8 14.2l5.6-3.2" }],
+      ],
+      history: [
+        ["path", { d: "M3 8a5 5 0 1 0 1.4-3.5L2.5 6.4" }],
+        ["path", { d: "M2.5 3.4v3h3" }],
+        ["path", { d: "M8 5.4V8l2 1.3" }],
+      ],
+      settings: [
+        ["circle", { cx: 8, cy: 8, r: 2.3 }],
+        ["path", { d: "M8 2.1v1.4M8 12.5v1.4M2.1 8h1.4M12.5 8h1.4M3.8 3.8l1 1M11.2 11.2l1 1M12.2 3.8l-1 1M4.8 11.2l-1 1" }],
+      ],
+      external: [
+        ["path", { d: "M9.5 2.5h4v4" }],
+        ["path", { d: "M13.5 2.5 7.5 8.5" }],
+        ["path", { d: "M12.2 9.2v3.1a1.2 1.2 0 0 1-1.2 1.2H3.7a1.2 1.2 0 0 1-1.2-1.2V5a1.2 1.2 0 0 1 1.2-1.2h3.1" }],
+      ],
+      gauge: [
+        ["path", { d: "M3 11.8a5.8 5.8 0 1 1 10 0" }],
+        ["path", { d: "M8 9.2 10.8 6.4" }],
+        ["circle", { cx: 8, cy: 9.6, r: 0.9, fill: "currentColor", stroke: "none" }],
+      ],
       plus: [["path", { d: "M8 3.2v9.6M3.2 8h9.6" }]],
       refresh: [
         ["path", { d: "M13.2 8a5.2 5.2 0 1 1-1.3-3.4" }],
@@ -136,6 +175,55 @@
     return svg;
   }
 
+  /** Split inline Markdown backticks into plain text and CSP-safe <code> spans. */
+  function renderInlineCode(text) {
+    const raw = String(text ?? "");
+    const parts = [];
+    const pattern = /`([^`]+)`/g;
+    let lastIndex = 0;
+    let match;
+    while ((match = pattern.exec(raw)) !== null) {
+      if (match.index > lastIndex) parts.push(raw.slice(lastIndex, match.index));
+      parts.push(element("code", "inline-code", match[1]));
+      lastIndex = pattern.lastIndex;
+    }
+    if (lastIndex < raw.length) parts.push(raw.slice(lastIndex));
+    return parts.length ? parts : [raw];
+  }
+
+  function formatCompiler(backend) {
+    return COMPILER_LABELS[backend] || backend || "Auto";
+  }
+
+  function compactPath(rawPath) {
+    if (!rawPath) return "python";
+    const normalized = String(rawPath).replace(/\\/g, "/");
+    const parts = normalized.split("/").filter(Boolean);
+    if (parts.length <= 3) return normalized;
+    return `…/${parts.slice(-3).join("/")}`;
+  }
+
+  function isPythonReady(s) {
+    return Boolean(
+      s.folder
+      && !s.restricted
+      && !s.pythonChecking
+      && !s.missingPython
+      && (!s.error || s.status),
+    );
+  }
+
+  function hookSummary(s) {
+    const harnesses = s.status?.harnesses ?? s.harnesses ?? [];
+    const installedAgents = harnesses.filter((h) => h.installed).map((h) => h.label);
+    const detectedAgents = harnesses.filter((h) => !h.installed && h.detected).map((h) => h.label);
+    const installedAll = [
+      ...(s.gitHooksInstalled ? ["Git"] : []),
+      ...installedAgents,
+    ];
+    return { installedAll, installedAgents, detectedAgents };
+  }
+
   function copyKey(action, value) {
     return `${action}:${value ?? ""}`;
   }
@@ -151,7 +239,7 @@
   }
 
   function button(label, action, opts = {}) {
-    const { primary = false, compact = false, value, iconName, ariaLabel } = opts;
+    const { primary = false, compact = false, value, iconName, ariaLabel, scrollTo, title } = opts;
     const isCopy = COPY_ACTIONS.has(action);
     const copied = isCopy && copiedKey === copyKey(action, value);
     const classes = ["btn", primary ? "btn-primary" : "btn-secondary"];
@@ -163,7 +251,9 @@
     node.type = "button";
     node.dataset.action = action;
     if (value !== undefined) node.dataset.value = String(value);
+    if (scrollTo) node.dataset.scroll = scrollTo;
     if (ariaLabel) node.setAttribute("aria-label", ariaLabel);
+    if (title) node.title = title;
     return node;
   }
 
@@ -198,23 +288,32 @@
     return "info";
   }
 
-  function statusCard(tone, statusLabel, title, description, { extra, primary, secondary = [] } = {}) {
+  function statusCard(tone, statusLabel, title, description, { extra, primary, secondary = [], demoted = false } = {}) {
     const pill = element("div", "status-pill", icon(toneIcon(tone), 13), element("span", "", statusLabel));
     const copy = element("div", "status-copy", element("h1", "", title), element("p", "muted", description));
-    return element("section", `card status-card ${tone}`, pill, copy, extra, actionLayout(primary, secondary));
+    let lead = primary;
+    let rest = secondary;
+    if (demoted && primary) {
+      primary.className = primary.className.replace(/\bbtn-primary\b/, "btn-secondary");
+      lead = null;
+      rest = [primary, ...secondary];
+    }
+    return element("section", `card status-card ${tone}${demoted ? " demoted" : ""}`, pill, copy, extra, actionLayout(lead, rest));
   }
 
-  function overviewHero(state) {
+  function overviewHero(state, { demoted = false } = {}) {
     if (state.restricted) {
       return statusCard("warning", "Restricted mode", "Trust this workspace",
         "Covenant needs workspace trust to run Python, tests, or Git hooks.", {
           primary: button("Manage Workspace Trust", "trust", { primary: true, iconName: "lock" }),
+          demoted,
         });
     }
     if (!state.folder) {
       return statusCard("neutral", "No repository", "Open a repository",
         "Open a local Git repository folder to draft and enforce Covenant rules.", {
           primary: button("Open Folder", "openFolder", { primary: true, iconName: "folder" }),
+          demoted,
         });
     }
     if (state.missingPython) {
@@ -223,6 +322,7 @@
           extra: commandStrip(INSTALL_COMMAND, "copyInstall"),
           primary: button("Select Python", "python", { primary: true, iconName: "terminal" }),
           secondary: [button("Check Again", "refresh", { iconName: "refresh" })],
+          demoted,
         });
     }
     if (state.error) {
@@ -232,13 +332,15 @@
       return statusCard("warning", "Check unavailable", "Covenant needs attention", state.error, {
         primary: button("Check Again", "refresh", { primary: true, iconName: "refresh" }),
         secondary,
+        demoted,
       });
     }
     if (!state.policy) {
       return statusCard("neutral", "Setup needed", "Give your agent clear rules",
         "Draft rules from plain English, review the generated YAML, then start a task.", {
           primary: button("Draft Rules", "compile", { primary: true, iconName: "plus" }),
-          secondary: [button("Starter Prompts", "tab", { value: "guide", iconName: "fileCode" })],
+          secondary: [button("Starter Prompts", "tab", { value: "guide", scrollTo: "starter-prompts", iconName: "sparkles" })],
+          demoted,
         });
     }
     if (!state.status) {
@@ -252,6 +354,7 @@
             button("Start Task", "approve", { iconName: "check" }),
             button("Open YAML", "openPolicy", { iconName: "fileCode" }),
           ],
+          demoted,
         });
     }
     if (state.status.repo_covenant_changed) {
@@ -262,6 +365,7 @@
             button("Start New Task", "approve", { iconName: "check" }),
             button("Check Now", "refresh", { iconName: "refresh" }),
           ],
+          demoted,
         });
     }
     const issues = state.reports.filter((report) => !report.reminder);
@@ -275,16 +379,140 @@
       return statusCard("bad", "Review current changes",
         `${issues.length} ${issues.length === 1 ? "issue" : "issues"} to review`,
         "Open a finding below to jump straight to the relevant file or rule.",
-        { primary, secondary });
+        { primary, secondary, demoted });
     }
     if (reminders.length) {
       return statusCard("warning", "Before your next commit", "Follow-up needed",
         "Complete the remaining requirements below before committing.",
-        { primary, secondary });
+        { primary, secondary, demoted });
     }
     return statusCard("good", "Task active", "All current checks pass",
       "Your working tree matches every approved rule.",
-      { primary, secondary });
+      { primary, secondary, demoted });
+  }
+
+  function environmentCard(state) {
+    const ready = isPythonReady(state);
+    const pythonValue = state.pythonChecking
+      ? "Checking interpreter…"
+      : state.pythonVersion
+        ? `${compactPath(state.pythonPath)} · v${state.pythonVersion}`
+        : compactPath(state.pythonPath);
+    const gitValue = state.isGitRepo === false
+      ? "Not a Git repository"
+      : state.gitHooksInstalled
+        ? "Repository ready · Git hooks installed"
+        : "Repository ready";
+    const { installedAll, detectedAgents } = hookSummary(state);
+    const hooksValue = installedAll.length
+      ? installedAll.join(", ")
+      : detectedAgents.length
+        ? `None installed (detected: ${detectedAgents.join(", ")})`
+        : "No agent hooks installed";
+    const compilerValue = formatCompiler(state.compilerBackend);
+
+    const row = (label, value, tone = "") => element("div", "env-row",
+      element("span", "env-label", label),
+      element("span", `env-value${tone ? ` ${tone}` : ""}`, value),
+    );
+
+    const actions = [
+      button("Change Python", "python", { compact: true, iconName: "terminal" }),
+      button("Settings", "openSettings", { compact: true, iconName: "settings" }),
+    ];
+
+    return element("section", "card env-card",
+      element("div", "section-header",
+        element("h2", "section-title", "Workspace environment"),
+        element("span", `count-pill${ready ? " good" : ""}`, state.pythonChecking ? "Checking" : ready ? "Ready" : "Setup"),
+      ),
+      element("div", "env-list",
+        row("Python", pythonValue, ready ? "good" : ""),
+        row("Git", gitValue, state.isGitRepo === false ? "warn" : ""),
+        row("Hooks", hooksValue),
+        row("Compiler", compilerValue),
+      ),
+      actionLayout(null, actions),
+    );
+  }
+
+  function enforcementStrip(state) {
+    const { installedAll, detectedAgents } = hookSummary(state);
+    const hookChips = installedAll.length
+      ? installedAll.map((label) => element("span", "pill good", label))
+      : [element("span", "pill warn", detectedAgents.length ? "Not installed" : "None installed")];
+
+    const settingsBtn = element("button", "inline-link", icon("settings", 12), element("span", "", "Settings"));
+    settingsBtn.type = "button";
+    settingsBtn.dataset.action = "openSettings";
+    settingsBtn.setAttribute("aria-label", "Open Covenant settings");
+
+    return element("section", "status-strip",
+      element("div", "strip-row",
+        element("span", "strip-label", "Hooks"),
+        element("div", "strip-chips", ...hookChips),
+      ),
+      element("div", "strip-row",
+        element("span", "strip-label", "Compiler"),
+        element("span", "strip-right",
+          element("span", "pill", formatCompiler(state.compilerBackend)),
+          settingsBtn,
+        ),
+      ),
+    );
+  }
+
+  function budgetMeter(label, used, max, unitLabel) {
+    const pct = max > 0 ? (used / max) * 100 : 0;
+    const tone = pct >= 100 ? "bad" : pct >= 80 ? "warn" : "";
+    const progress = element("progress", `budget-meter${tone ? ` ${tone}` : ""}`);
+    progress.setAttribute("max", String(max > 0 ? max : 1));
+    progress.setAttribute("value", String(Math.min(Math.max(used, 0), max > 0 ? max : 1)));
+    progress.setAttribute("aria-label", `${label}: ${unitLabel}`);
+    return element("div", "budget-metric",
+      element("div", "budget-metric-head",
+        element("span", "muted", label),
+        element("span", `budget-value${tone ? ` ${tone}` : ""}`, unitLabel),
+      ),
+      progress,
+    );
+  }
+
+  function budgetSection(budgetUsage, rules) {
+    const entries = Object.entries(budgetUsage ?? {});
+    if (!entries.length) return "";
+    const ruleMap = new Map((rules ?? []).map((r) => [r.id, r]));
+    const cards = entries.map(([clauseId, data]) => {
+      const rule = ruleMap.get(clauseId);
+      const metrics = [];
+      if (Array.isArray(data.minutes) && data.minutes.length === 2) {
+        metrics.push(budgetMeter("Time", Number(data.minutes[0]), Number(data.minutes[1]), `${data.minutes[0]} / ${data.minutes[1]} min`));
+      }
+      if (Array.isArray(data.actions) && data.actions.length === 2) {
+        metrics.push(budgetMeter("Actions", Number(data.actions[0]), Number(data.actions[1]), `${data.actions[0]} / ${data.actions[1]}`));
+      }
+      if (Array.isArray(data.cost_usd) && data.cost_usd.length === 2) {
+        const used = Number(data.cost_usd[0]);
+        const max = Number(data.cost_usd[1]);
+        metrics.push(budgetMeter("Est. cost", used, max, `$${used.toFixed(2)} / $${max.toFixed(2)}`));
+      } else if (data.cost_unavailable) {
+        metrics.push(element("p", "muted meta-line", "Cost telemetry unavailable from the active harness."));
+      }
+      return element("div", "budget-item",
+        element("div", "finding-top",
+          element("span", "id-pill", clauseId),
+          rule?.text ? element("span", "finding-clause", rule.text) : "",
+        ),
+        ...metrics,
+      );
+    });
+    return element("section", "card budget-card",
+      element("div", "section-header",
+        element("span", "disclosure-title", icon("gauge", 14), element("h2", "section-title", "Task budget")),
+        element("span", "count-pill", String(entries.length)),
+      ),
+      ...cards,
+    );
   }
 
   function findingsSection(title, reports, isReminderList) {
@@ -301,8 +529,8 @@
             element("span", "id-pill", report.id),
             report.clause ? element("span", "finding-clause", report.clause) : "",
           ),
-          element("span", "finding-detail", report.detail || report.text),
-          report.hint ? element("span", "finding-hint", `Fix: ${report.hint}`) : "",
+          element("span", "finding-detail", ...renderInlineCode(report.detail || report.text)),
+          report.hint ? element("span", "finding-hint", "Fix: ", ...renderInlineCode(report.hint)) : "",
         ),
         icon("chevron", 14, "finding-chevron"),
       );
@@ -367,16 +595,22 @@
   function overviewContents(state) {
     const issues = state.reports.filter((report) => !report.reminder);
     const reminders = state.reports.filter((report) => report.reminder);
-    const contents = [overviewHero(state)];
+    const contents = [];
+
+    // Avoid competing primary hero cards while a draft review card is active.
+    if (!(state.draft && !state.policy)) {
+      contents.push(overviewHero(state, { demoted: Boolean(state.draft) }));
+    }
 
     if (!state.policy && state.folder && !state.restricted && !state.error && !state.missingPython) {
-      contents.push(element("section", "card",
-        element("div", "status-copy",
-          element("h2", "section-title", "From instruction to checks"),
-          element("p", "muted", "Draft rules, review the YAML, install hooks for your agent, then check edits as you work."),
-        ),
-        actionLayout(null, [button("Read Setup Guide", "tab", { value: "guide", compact: true })]),
-      ));
+      contents.push(environmentCard(state));
+    }
+    if (state.status) {
+      contents.push(enforcementStrip(state));
+    }
+    if (state.status?.has_session) {
+      const budget = budgetSection(state.status.budgetUsage, state.status.rules);
+      if (budget) contents.push(budget);
     }
     if (issues.length) contents.push(findingsSection("Issues", issues, false));
     if (reminders.length) contents.push(findingsSection("Reminders", reminders, true));
@@ -431,7 +665,7 @@
     const assumptionsSection = (rule.assumptions ?? []).length
       ? element("div", "rule-detail-group",
         element("span", "rule-detail-label", "Assumptions"),
-        ...rule.assumptions.map((a) => element("p", "muted", a)))
+        ...rule.assumptions.map((a) => element("p", "muted", ...renderInlineCode(a))))
       : "";
 
     const footer = !rule.origin
@@ -506,7 +740,7 @@
       body = "Checking your covenant.yaml rules against this workspace.";
     } else {
       primary = button("Draft Rules", "compile", { primary: true, iconName: "plus" });
-      secondary = [button("Starter Prompts", "tab", { value: "guide", iconName: "fileCode" })];
+      secondary = [button("Starter Prompts", "tab", { value: "guide", scrollTo: "starter-prompts", iconName: "sparkles" })];
     }
 
     return element("section", "empty-card",
@@ -518,17 +752,30 @@
 
   function protectedPathsCard(protectedEntries) {
     const items = [];
+    const excluded = [];
     for (const entry of protectedEntries ?? []) {
       for (const p of entry.paths ?? []) {
         const chip = element("li", "code-chip", p);
         chip.title = `Protected by ${entry.clause}`;
         items.push(chip);
       }
+      for (const ex of entry.exclude ?? []) {
+        const chip = element("li", "code-chip excluded", ex);
+        chip.title = `Excluded from ${entry.clause}`;
+        excluded.push(chip);
+      }
     }
     if (!items.length) return "";
+    const excludedBlock = excluded.length
+      ? element("div", "protected-excluded",
+        element("span", "rule-detail-label", "Excluded paths"),
+        element("ul", "chip-list", ...excluded),
+      )
+      : "";
     return element("section", "protected-card",
       element("div", "protected-header", icon("lock", 14), element("span", "", "Protected paths")),
       element("ul", "chip-list", ...items),
+      excludedBlock,
     );
   }
 
@@ -542,7 +789,7 @@
     const search = element("input", "rule-search");
     search.id = "rule-search";
     search.type = "search";
-    search.placeholder = "Find by rule, checker, or path";
+    search.placeholder = "Search rules, checkers, paths";
     search.value = query;
     search.setAttribute("aria-label", "Search workspace rules");
 
@@ -596,9 +843,18 @@
   }
 
   function setupChecklist(state) {
-    const pythonReady = Boolean(state.folder && !state.restricted && !state.missingPython);
+    const pythonReady = isPythonReady(state);
     const hasPolicy = Boolean(state.policy);
     const hasSession = Boolean(state.status?.has_session);
+    const { installedAll } = hookSummary(state);
+
+    const pythonDoneDetail = state.pythonPath
+      ? `${compactPath(state.pythonPath)}${state.pythonVersion ? ` (v${state.pythonVersion})` : ""}`
+      : "Connected";
+
+    const hooksDetail = installedAll.length
+      ? `Active hooks: ${installedAll.join(", ")}`
+      : "No agent hooks installed yet";
 
     const steps = [
       {
@@ -607,24 +863,40 @@
           ? "Trust this workspace before connecting Python."
           : !state.folder
             ? "Open a local Git repository folder."
-            : "Choose an interpreter with covenant-agents installed.",
+            : state.pythonChecking
+              ? "Checking configured Python environment…"
+              : state.error && !state.missingPython
+                ? "Resolve the Python/CLI check error or select another interpreter."
+                : "Choose an interpreter with covenant-agents installed.",
         done: pythonReady,
+        doneMeta: pythonReady ? pythonDoneDetail : "",
+        doneAction: pythonReady
+          ? button("Change Python", "python", { compact: true, iconName: "terminal" })
+          : null,
         cta: state.restricted
           ? [button("Manage Workspace Trust", "trust", { primary: true, compact: true, iconName: "lock" })]
           : !state.folder
             ? [button("Open Folder", "openFolder", { primary: true, compact: true, iconName: "folder" })]
-            : [button("Select Python", "python", { primary: true, compact: true, iconName: "terminal" })],
+            : state.pythonChecking
+              ? []
+              : [button("Select Python", "python", { primary: true, compact: true, iconName: "terminal" })],
       },
       {
         title: "Draft your rules",
-        desc: "Write a plain-English instruction or adapt a starter prompt below, then review the YAML.",
+        desc: "Write a plain-English instruction, pick a rule pack, or adapt a starter prompt below, then review the YAML.",
         done: hasPolicy,
+        doneMeta: "",
+        doneAction: null,
         cta: pythonReady ? [button("Draft Rules", "compile", { primary: true, compact: true, iconName: "plus" })] : [],
       },
       {
         title: "Enforce & start task",
-        desc: "Install Git or Claude Code hooks, or start a task to pin your approved rules and Git baseline.",
+        desc: "Install Git and native agent hooks (Claude Code, Cursor, Gemini CLI, Codex CLI, Copilot), or start a task to pin your approved rules and Git baseline.",
         done: hasSession,
+        doneMeta: hasPolicy ? hooksDetail : "",
+        doneAction: hasSession && pythonReady
+          ? button("Set Up Hooks", "init", { compact: true, iconName: "lock" })
+          : null,
         cta: pythonReady && hasPolicy
           ? [
             button("Set Up Hooks", "init", { primary: true, compact: true, iconName: "lock" }),
@@ -656,11 +928,22 @@
       const ctaRow = isActive && step.cta.length
         ? element("div", "step-cta", actionLayout(step.cta[0], step.cta.slice(1)))
         : "";
+      const doneRow = step.done && (step.doneMeta || step.doneAction)
+        ? element("div", "step-done-meta",
+          step.doneMeta ? element("span", "muted step-meta-text", step.doneMeta) : "",
+          step.doneAction ? element("div", "step-done-action", step.doneAction) : "",
+        )
+        : "";
+      const preHookNote = !step.done && step.doneMeta
+        ? element("p", "muted step-meta-text", step.doneMeta)
+        : "";
       return element("li", itemClass,
         marker,
         element("div", "step-content",
           element("span", "step-title", step.title),
           !step.done ? element("p", "muted step-desc", step.desc) : "",
+          preHookNote,
+          doneRow,
           ctaRow,
         ),
       );
@@ -673,7 +956,7 @@
   }
 
   function promptLibrary(state) {
-    const canDraft = Boolean(state.folder && !state.restricted && !state.missingPython);
+    const canDraft = isPythonReady(state);
     const cards = (state.starters ?? []).map((starter) => {
       const tags = (starter.tags ?? []).length
         ? element("div", "tag-row", ...starter.tags.map((tag) => element("span", "tag-chip", tag)))
@@ -692,13 +975,66 @@
       );
     });
 
-    return element("section", "section",
+    const section = element("section", "section",
       element("div", "section-header",
         element("h2", "section-title", "Starter prompts"),
         element("span", "count-pill", String(cards.length)),
       ),
       element("p", "muted meta-line", "Use a starter to draft rules locally, or copy it for your coding agent."),
       element("div", "prompt-list", ...cards),
+    );
+    section.id = "starter-prompts";
+    return section;
+  }
+
+  function packsAndSuggestCard(state) {
+    const canDraft = isPythonReady(state);
+    const packs = state.rulePacks ?? [];
+    const packChips = packs.length
+      ? element("div", "pack-grid", ...packs.map((pack) => {
+        const chip = element("button", "pack-chip", element("span", "", pack.name));
+        chip.type = "button";
+        chip.dataset.action = "draftPack";
+        chip.dataset.value = pack.name;
+        chip.title = `${pack.summary} (${pack.rules.length} rules)`;
+        chip.disabled = !canDraft;
+        return chip;
+      }))
+      : "";
+
+    const actions = [];
+    if (canDraft) {
+      actions.push(button("Browse Rule Packs", "draftPack", { compact: true, iconName: "layers" }));
+      if (state.isGitRepo !== false) {
+        actions.push(button("Suggest from Git History", "suggest", { compact: true, iconName: "history" }));
+      }
+    }
+
+    return element("section", "card",
+      element("div", "status-copy",
+        element("h2", "section-title", "Rule packs & Git history"),
+        element("p", "muted", ...renderInlineCode("Start from a built-in rule pack (`--pack`), or analyze your Git history (`covenant suggest`) for recurring risks.")),
+      ),
+      packChips,
+      actions.length ? actionLayout(null, actions) : "",
+    );
+  }
+
+  function docsAndSettingsCard(state) {
+    const docActions = [
+      button("Rules & Checkers", "openDocs", { value: "rules", compact: true, iconName: "external" }),
+      button("Agent Integrations", "openDocs", { value: "agents", compact: true, iconName: "external" }),
+      button("YAML Reference", "openDocs", { value: "yaml", compact: true, iconName: "external" }),
+      button("Extension Settings", "openSettings", { compact: true, iconName: "settings" }),
+    ];
+
+    return element("section", "card",
+      element("div", "section-header",
+        element("h2", "section-title", "Docs & settings"),
+        element("span", "count-pill", formatCompiler(state.compilerBackend)),
+      ),
+      element("p", "muted", "Browse every supported rule phrase, checker, and hook configuration, or adjust your compiler backend and save checks."),
+      actionLayout(null, docActions),
     );
   }
 
@@ -712,12 +1048,18 @@
     const integration = element("section", "card",
       element("div", "status-copy",
         element("h2", "section-title", "Use with your coding agent"),
-        element("p", "muted", "Copy MCP setup for VS Code, Cursor, or Codex, or paste the handoff into chat after starting a task. Git hooks still verify commits and pushes."),
+        element("p", "muted", "Copy MCP setup for VS Code, Cursor, Codex, or Gemini CLI, or paste the handoff into chat after starting a task. Git hooks still verify commits and pushes."),
       ),
       actionLayout(null, agentActions),
     );
 
-    return element("div", "stack", setupChecklist(state), promptLibrary(state), integration);
+    return element("div", "stack",
+      setupChecklist(state),
+      promptLibrary(state),
+      packsAndSuggestCard(state),
+      integration,
+      docsAndSettingsCard(state),
+    );
   }
 
   function renderTabs(state) {
@@ -772,12 +1114,18 @@
       switcher.disabled = Boolean(state.busy);
     }
 
+    const settingsBtn = element("button", "header-icon-btn", icon("settings", 14));
+    settingsBtn.type = "button";
+    settingsBtn.dataset.action = "openSettings";
+    settingsBtn.setAttribute("aria-label", "Open Covenant settings");
+    settingsBtn.title = "Covenant settings";
+
     const header = element("header", "workspace-header",
       element("div", "workspace-identity",
         element("span", "workspace-mark", icon("seal", 15)),
         element("span", "workspace-name", state.folder || "Covenant"),
       ),
-      switcher,
+      element("div", "workspace-actions", switcher, settingsBtn),
     );
 
     const nav = renderTabs(state);
@@ -854,12 +1202,15 @@
   panel.addEventListener("click", (event) => {
     const target = event.target.closest("button[data-action]");
     if (!target || target.disabled) return;
-    const { action, value } = target.dataset;
+    const { action, value, scroll } = target.dataset;
     if (action === "tab") {
       if (Object.hasOwn(TABS, value)) {
         tab = value;
         vscode.setState({ tab });
         render();
+        if (scroll) {
+          document.getElementById(scroll)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        }
       }
     } else if (action === "filter") {
       ruleFilter = value;

@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import { isReminder, message as reportMessage, reportDetail } from "./locate";
-import { starters } from "./prompts";
-import type { Decision, Status } from "./types";
+import { docLinks, rulePacks, starters } from "./prompts";
+import type { Decision, HarnessInfo, Status } from "./types";
 
 export interface SidebarState {
   folder?: string;
@@ -11,6 +11,14 @@ export interface SidebarState {
   restricted?: boolean;
   error?: string;
   missingPython?: boolean;
+  pythonChecking?: boolean;
+  pythonPath?: string;
+  pythonVersion?: string;
+  compilerBackend?: string;
+  checkOnSave?: boolean;
+  isGitRepo?: boolean;
+  gitHooksInstalled?: boolean;
+  harnesses?: HarnessInfo[];
   busy?: string;
   checkedAt?: string;
   draft?: "ready" | "review";
@@ -37,6 +45,8 @@ const commands = new Map([
   ["copyMcp", "covenant.copyMcp"],
   ["copyHandoff", "covenant.copyHandoff"],
   ["output", "covenant.showLog"],
+  ["openSettings", "covenant.openSettings"],
+  ["suggest", "covenant.suggest"],
 ]);
 
 export class Sidebar implements vscode.WebviewViewProvider {
@@ -59,7 +69,8 @@ export class Sidebar implements vscode.WebviewViewProvider {
     return webview.postMessage({
       type: "state", revision: this.revision, workspaceId: this.workspaceId,
       state: {
-        ...workspace, starters,
+        ...workspace, starters, rulePacks,
+        harnesses: status?.harnesses ?? workspace.harnesses ?? [],
         status: status && {
           has_session: status.has_session,
           repo_covenant_changed: status.repo_covenant_changed,
@@ -68,6 +79,7 @@ export class Sidebar implements vscode.WebviewViewProvider {
           startedAt: status.session.started_at,
           protected: status.protected ?? [],
           harnesses: status.harnesses ?? [],
+          budgetUsage: status.budget_usage ?? {},
           recent: status.recent_reports.slice(-8).reverse().map((entry) => ({
             event: entry.event, time: entry.ts, allowed: entry.allowed,
             rules: [...new Set(entry.reports.map((report) => report.violation))],
@@ -94,6 +106,11 @@ export class Sidebar implements vscode.WebviewViewProvider {
     const messages = webview.onDidReceiveMessage(async (message: { action?: unknown; value?: unknown; revision?: unknown; workspaceId?: unknown }) => {
       if (message?.action === "ready") {
         await this.send(webview);
+      } else if (message?.action === "openDocs") {
+        const doc = typeof message.value === "string" ? docLinks[message.value] : undefined;
+        if (doc) await vscode.env.openExternal(vscode.Uri.parse(doc.url));
+      } else if (message?.action === "openSettings") {
+        await vscode.commands.executeCommand("covenant.openSettings");
       } else if (message?.workspaceId !== this.workspaceId) {
         return;
       } else if (message?.action === "draftStarter" || message?.action === "copyStarter") {
@@ -101,6 +118,9 @@ export class Sidebar implements vscode.WebviewViewProvider {
         if (!starter) return;
         const command = message.action === "draftStarter" ? "covenant.draftStarter" : "covenant.copyStarter";
         await vscode.commands.executeCommand(command, starter.id);
+      } else if (message?.action === "draftPack") {
+        const pack = typeof message.value === "string" ? rulePacks.find((item) => item.name === message.value) : undefined;
+        await vscode.commands.executeCommand("covenant.draftPack", pack?.name);
       } else if (message?.action === "rule" && this.revision === message.revision) {
         const rule = this.state.status?.clauses.find((clause) => clause.id === message.value);
         if (rule && !rule.origin) await vscode.commands.executeCommand("covenant.openRule", rule.id);

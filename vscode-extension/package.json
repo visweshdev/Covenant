@@ -102,6 +102,18 @@
         "title": "Covenant: Draft Rules from a Starter Prompt"
       },
       {
+        "command": "covenant.draftPack",
+        "title": "Covenant: Draft Rules from a Rule Pack"
+      },
+      {
+        "command": "covenant.suggest",
+        "title": "Covenant: Suggest Rules from Git History"
+      },
+      {
+        "command": "covenant.openSettings",
+        "title": "Covenant: Open Settings"
+      },
+      {
         "command": "covenant.copyMcp",
         "title": "Covenant: Copy MCP Setup"
       },
