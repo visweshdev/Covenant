@@ -49,15 +49,20 @@ covenant status
 
 Run this in a Git repository with at least one commit. Review the draft before accepting
 `covenant.yaml`, especially the inferred API scope, protected paths, and test command.
-`covenant init` installs Git and Claude Code hooks and pins the approved rules for the task.
-Covenant requires Python 3.11+ and Git and supports Windows, macOS, and Linux. The offline
-compiler in this example works without Claude credentials. Installed CLIs check PyPI in the
-background and auto-update on stable releases with a one-line notice (`covenant update --auto off`
-or `COVENANT_NO_UPDATE=1` to opt out).
+`covenant init` installs Git hooks and native hooks for detected agent harnesses (Claude Code,
+Cursor, Gemini CLI, Codex CLI, or GitHub Copilot / VS Code; pass `--harness` to choose) and
+pins the approved rules for the task. Covenant requires Python 3.11+ and Git and supports
+Windows, macOS, and Linux. The offline compiler in this example works without any LLM API key
+or CLI login. Installed CLIs (on `main` / upcoming `0.1.3`) check PyPI in the background and
+auto-update on stable releases with a one-line notice (`covenant update --auto off` or
+`COVENANT_NO_UPDATE=1` to opt out).
 
 **Already have Git hooks?** Use `covenant init --no-git` and integrate Covenant with your
-hooks. PyPI 0.1.2 replaces existing default hooks, while the current source refuses to
-overwrite them. [Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)
+hooks. PyPI `0.1.2.post1` replaces existing default hooks and predates multi-harness hooks,
+multi-provider LLM backends, and `covenant update`; install `main` with `sh install.sh --github`
+(or `install.ps1 -GitHub`) for the latest features before `0.1.3` is published.
+[Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks) ·
+[Compatibility](https://github.com/visweshdev/Covenant/blob/main/docs/compatibility.md)
 
 > Start with a rule pack using `covenant compile --offline --pack hotfix "fix the login crash"`.
 > Run `covenant packs` to list the packs or `covenant suggest` to propose rules from the
@@ -201,7 +206,7 @@ reviewed, so the replay cannot estimate recall.
 | 🚀 | [Getting started](https://github.com/visweshdev/Covenant/blob/main/docs/getting-started.md) | Install, first rules, what happens when one breaks, changing rules, removing Covenant |
 | 📏 | [Rules](https://github.com/visweshdev/Covenant/blob/main/docs/rules.md) | All 19 checkers, what the compiler understands, refused commands, rule packs, step rules |
 | 📄 | [The rules file](https://github.com/visweshdev/Covenant/blob/main/docs/covenant-yaml.md) | `covenant.yaml` field by field, with every checker's settings |
-| 🤖 | [Agents](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md) | Claude Code, Cursor, Codex, any agent, git hooks, the hook server, the sandbox, VS Code |
+| 🤖 | [Agents](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md) | Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot, MCP, git hooks, the hook server, the sandbox, VS Code |
 | ✅ | [CI](https://github.com/visweshdev/Covenant/blob/main/docs/ci.md) | The GitHub Action, `covenant ci` on any CI, how a pull request is judged |
 | 🧰 | [Tools](https://github.com/visweshdev/Covenant/blob/main/docs/tools.md) | Dashboard and replay, undo, explain, alerts, suggest, team policies |
 | ⌨️ | [Commands](https://github.com/visweshdev/Covenant/blob/main/docs/commands.md) | Every command and flag, exit codes, environment variables, files |
