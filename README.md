@@ -35,8 +35,7 @@ Covenant blocks it (or rolls it back) and tells the agent exactly what broke and
 ## Quick start
 
 ```bash
-pipx install covenant-agents        # latest PyPI release (or: pip install covenant-agents)
-# sh install.sh --github            # or latest from main before 0.1.3 is published
+pipx install covenant-agents        # or: pip install covenant-agents
 ```
 
 ```bash
@@ -48,7 +47,7 @@ covenant status
 
 - **Requirements:** Python 3.11+ and Git (with at least one commit) on Windows, macOS, or Linux. The `--offline` compiler needs no API key or login.
 - **Automatic hook setup:** `covenant init` reviews and pins `covenant.yaml`, installs Git hooks, and wires native hooks for installed coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**). Pass `--harness` to pick specific agents, or `--no-git` if you already manage your own Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
-- **Background updates:** Installed CLIs check PyPI in the background and auto-update on stable releases with a one-line notice (`covenant update --auto off` or `COVENANT_NO_UPDATE=1` to opt out). *(Multi-harness hooks, multi-provider LLM backends, and `covenant update` are on `main` / upcoming `0.1.3` — see [Compatibility](https://github.com/visweshdev/Covenant/blob/main/docs/compatibility.md).)*
+- **Background updates:** Installed CLIs check PyPI in the background and auto-update on stable releases with a one-line notice (`covenant update --auto off` or `COVENANT_NO_UPDATE=1` to opt out).
 
 > **Tip:** Start from a built-in rule pack with `covenant compile --offline --pack hotfix "fix the login crash"`, list packs with `covenant packs`, or generate rule ideas from your Git history with `covenant suggest`.
 

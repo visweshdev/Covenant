@@ -5,13 +5,25 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "covenant-agents"
 version = "0.1.3"
-description = "Compile plain-English instructions for coding agents into enforced contracts."
+description = "Plain-English policy enforcement for AI coding agents."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "viswesh-dev" }]
 requires-python = ">=3.11"
-keywords = ["coding agents", "ai safety", "policy", "claude code", "mcp", "guardrails"]
+keywords = [
+    "coding agents",
+    "harness engineering",
+    "ai safety",
+    "policy",
+    "guardrails",
+    "claude code",
+    "cursor",
+    "gemini cli",
+    "codex",
+    "copilot",
+    "mcp",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -27,8 +39,10 @@ dependencies = ["pydantic>=2.6", "pyyaml>=6"]
 
 [project.urls]
 Homepage = "https://github.com/visweshdev/Covenant"
+Documentation = "https://github.com/visweshdev/Covenant/blob/main/docs/README.md"
 Repository = "https://github.com/visweshdev/Covenant"
 Changelog = "https://github.com/visweshdev/Covenant/blob/main/CHANGELOG.md"
+Discussions = "https://github.com/visweshdev/Covenant/discussions"
 Issues = "https://github.com/visweshdev/Covenant/issues"
 
 [project.optional-dependencies]

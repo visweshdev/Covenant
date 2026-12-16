@@ -1,18 +1,19 @@
 # Compatibility and verification
 
-Read the row for the build you use. The published PyPI wheel is `0.1.2`, and the current
-source reports `0.1.3` (unreleased). The install source determines which behavior you get.
+Read the row for the version you use. `0.1.3` is the current PyPI release; `0.1.2` is the
+previous release.
 
-| Behavior | PyPI 0.1.2 | Current source (0.1.3) |
+| Behavior | PyPI 0.1.2 | PyPI 0.1.3 (current) |
 |---|---|---|
-| Install the Anthropic SDK | Included in the base package | Install with `python -m pip install '.[anthropic]'` from the checkout |
+| Install the Anthropic SDK | Included in the base package | Install with `pip install 'covenant-agents[anthropic]'` |
 | Install Git hooks over an existing hook | Replaces hooks in Git's default directory | Refuses to replace a hook owned by another tool |
 | Install when `core.hooksPath` is configured | Use the default hook directory for Covenant's integrity checks | Installer refuses the redirected setup |
 | Docker and `serve --start-task` | Earlier sandbox implementation | The hook image uses the installed package, and task approval runs before the agent starts |
 | Grounding and API/diff verifiers | 50-repo replay hardening | 100-repo replay hardening (Rust/Java workspaces, pnpm TS monorepos, additional compatible-change rules, fast-path skip) |
 | Native agent hooks | Claude Code only | Shared `HookEngine` + native hooks for Claude Code, Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code |
 | LLM compile & `llm_review` backends | Anthropic API and Claude Code CLI | Anthropic, OpenAI-compatible HTTP, Gemini REST, and `claude`/`codex`/`gemini` CLI logins (zero extra required deps) |
-| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, multi-harness hook setup, compiler backend setting, and isolated `tsconfig.json` `typeRoots` |
+| Background self-updates | Manual upgrades only | Silent 6-hour background PyPI check & auto-update (`covenant update`, `--auto off`, `COVENANT_NO_UPDATE=1`) |
+| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, rule packs, Git suggestions, budget meters, multi-harness hook setup, and Python auto-discovery |
 
 See [manual Git hook setup](agents.md#git-hooks) for existing hooks.
 
