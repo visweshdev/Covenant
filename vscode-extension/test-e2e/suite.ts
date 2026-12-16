@@ -32,8 +32,9 @@ async function verifyExtension(): Promise<void> {
   const commands = await vscode.commands.getCommands(true);
   for (const c of [
     "covenant.refresh", "covenant.compile", "covenant.approve", "covenant.runTests", "covenant.init", "covenant.amend",
-    "covenant.openPolicy", "covenant.draftStarter", "covenant.copyStarter", "covenant.selectPython", "covenant.selectWorkspace",
-    "covenant.copyMcp", "covenant.copyHandoff", "covenant.openDraft", "covenant.saveDraft", "covenant.discardDraft",
+    "covenant.openPolicy", "covenant.draftStarter", "covenant.draftPack", "covenant.suggest", "covenant.copyStarter",
+    "covenant.selectPython", "covenant.selectWorkspace", "covenant.copyMcp", "covenant.copyHandoff",
+    "covenant.openDraft", "covenant.saveDraft", "covenant.discardDraft", "covenant.openSettings", "covenant.update",
   ]) {
     assert.ok(commands.includes(c), `command ${c} missing`);
   }

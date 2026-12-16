@@ -53,6 +53,13 @@ export interface UpdateInfo {
   updated_from?: string | null;
 }
 
+export interface BudgetUsageEntry {
+  minutes?: [number, number];
+  actions?: [number, number];
+  cost_usd?: [number, number] | null;
+  cost_unavailable?: boolean;
+}
+
 export interface Status {
   repo: string;
   covenant_path: string;
@@ -69,7 +76,7 @@ export interface Status {
   escalate_after: number;
   recent_reports: LoggedDecision[];
   harnesses?: HarnessInfo[];
-  budget_usage?: Record<string, Record<string, unknown>>;
+  budget_usage?: Record<string, BudgetUsageEntry>;
   update?: UpdateInfo;
 }
 

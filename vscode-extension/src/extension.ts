@@ -7,12 +7,12 @@ import { CovenantCli, CovenantCliError } from "./cli";
 import { preservePolicies, readPolicy, writeDraft } from "./draft";
 import { protectingClause } from "./glob";
 import { clauseLine, FileAccess, isReminder, locate, message } from "./locate";
-import { starters, type Starter } from "./prompts";
+import { rulePacks, starters, type RulePack, type Starter } from "./prompts";
 import { selectPython, setting } from "./python";
 import { Sidebar } from "./sidebar";
 import { describeUpdateNotice } from "./update";
 import { workspaceRelative } from "./workspace-path";
-import type { CompileResult, Decision, Report, Status } from "./types";
+import type { CompileResult, Decision, HarnessInfo, Report, Status } from "./types";
 
 let output: vscode.OutputChannel;
 
@@ -57,6 +57,40 @@ function fileAccess(repo: string): FileAccess {
       return out.sort((a, b) => a.length - b.length);
     },
   };
+}
+
+function readSmallText(filePath: string): string | undefined {
+  try {
+    return fs.readFileSync(filePath, "utf8");
+  } catch {
+    return undefined;
+  }
+}
+
+function detectLocalEnvironment(repo: string): { isGitRepo: boolean; gitHooksInstalled: boolean; harnesses: HarnessInfo[] } {
+  const gitDir = path.join(repo, ".git");
+  const isGitRepo = fs.existsSync(gitDir);
+  const preCommit = readSmallText(path.join(gitDir, "hooks", "pre-commit"));
+  const gitHooksInstalled = Boolean(preCommit && preCommit.includes("Installed by covenant"));
+
+  const specs: { id: string; label: string; config_path: string; files: string[]; dir: string }[] = [
+    { id: "claude", label: "Claude Code", config_path: ".claude/settings.json", files: [".claude/settings.json", ".claude/settings.local.json"], dir: ".claude" },
+    { id: "cursor", label: "Cursor", config_path: ".cursor/hooks.json", files: [".cursor/hooks.json"], dir: ".cursor" },
+    { id: "gemini", label: "Gemini CLI", config_path: ".gemini/settings.json", files: [".gemini/settings.json"], dir: ".gemini" },
+    { id: "codex", label: "Codex CLI", config_path: ".codex/hooks.json", files: [".codex/hooks.json"], dir: ".codex" },
+    { id: "copilot", label: "GitHub Copilot / VS Code", config_path: ".github/hooks/covenant.json", files: [".github/hooks/covenant.json"], dir: ".github" },
+  ];
+
+  const harnesses: HarnessInfo[] = specs.map((spec) => {
+    const installed = spec.files.some((rel) => {
+      const content = readSmallText(path.join(repo, rel));
+      return Boolean(content && content.toLowerCase().includes("covenant"));
+    });
+    const detected = installed || fs.existsSync(path.join(repo, spec.dir));
+    return { id: spec.id, label: spec.label, installed, detected, config_path: spec.config_path };
+  });
+
+  return { isGitRepo, gitHooksInstalled, harnesses };
 }
 
 class ProtectedFiles implements vscode.FileDecorationProvider {
@@ -109,6 +143,8 @@ class Controller implements vscode.Disposable {
   private activeAction?: string;
   private error?: string;
   private missingPython?: boolean;
+  private pythonChecking = false;
+  private pythonVersion?: string;
   private checkedAt?: string;
 
   constructor(readonly folder: vscode.WorkspaceFolder, readonly sidebar: Sidebar) {
@@ -202,10 +238,22 @@ class Controller implements vscode.Disposable {
   }
 
   publish(): void {
+    const localEnv = detectLocalEnvironment(this.repo);
+    const offline = setting(this.folder, "offlineCompile", false);
+    const compilerBackend = offline ? "offline" : setting<string>(this.folder, "compilerBackend", "auto");
     this.sidebar.update({
       folder: this.folder.name, folderKey: this.folder.uri.toString(), canSwitch: localFolders().length > 1,
       policy: fs.existsSync(this.covenantPath), status: this.status,
-      preview: this.preview, error: this.error, missingPython: this.missingPython, busy: this.activeAction, checkedAt: this.checkedAt, draft: this.draft ? (this.draft.writable ? "ready" : "review") : undefined,
+      preview: this.preview, error: this.error, missingPython: this.missingPython,
+      pythonChecking: this.pythonChecking,
+      pythonPath: setting(this.folder, "pythonPath", "python"),
+      pythonVersion: this.pythonVersion,
+      compilerBackend,
+      checkOnSave: setting(this.folder, "checkOnSave", true),
+      isGitRepo: localEnv.isGitRepo,
+      gitHooksInstalled: localEnv.gitHooksInstalled,
+      harnesses: this.status?.harnesses ?? localEnv.harnesses,
+      busy: this.activeAction, checkedAt: this.checkedAt, draft: this.draft ? (this.draft.writable ? "ready" : "review") : undefined,
     });
   }
 
@@ -217,6 +265,7 @@ class Controller implements vscode.Disposable {
       this.watchState(undefined);
       this.error = undefined;
       this.missingPython = undefined;
+      this.pythonChecking = true;
       this.publish();
       this.statusBar.text = "$(shield) Covenant: set up";
       this.statusBar.tooltip = "Open the Covenant workspace to draft rules or use a starter prompt.";
@@ -224,16 +273,24 @@ class Controller implements vscode.Disposable {
       this.statusBar.show();
       const attempt = await this.cli.run(["--version"], 10_000);
       if (!this.isOpen || fs.existsSync(this.covenantPath)) return;
+      this.pythonChecking = false;
       if (attempt.code) {
         const error = new CovenantCliError("version", attempt);
         this.missingPython = error.notInstalled;
+        this.pythonVersion = undefined;
         this.error = error.message;
         output.appendLine(error.message);
-        this.publish();
+      } else {
+        this.pythonVersion = attempt.stdout.trim().replace(/^covenant\s+/i, "") || undefined;
       }
+      this.publish();
       return;
     }
     this.statusBar.command = "covenant.rules.focus";
+    if (!this.status) {
+      this.pythonChecking = true;
+      this.publish();
+    }
     try {
       const status = await this.cli.json<Status>(["status", "--format", "json"]);
       if (this.disposed) return;
@@ -246,6 +303,8 @@ class Controller implements vscode.Disposable {
       this.status = status;
       this.preview = preview;
       this.checkedAt = preview ? new Date().toISOString() : undefined;
+      this.pythonChecking = false;
+      this.pythonVersion = status.update?.current ?? this.pythonVersion;
       this.warnedNotInstalled = false;
       this.watchState(this.status.state_dir);
       this.notifyUpdate();
@@ -253,6 +312,7 @@ class Controller implements vscode.Disposable {
       if (this.disposed) return;
       const text = err instanceof Error ? err.message : String(err);
       this.clearPreview();
+      this.pythonChecking = false;
       this.error = text;
       this.missingPython = err instanceof CovenantCliError && err.notInstalled;
       this.publish();
@@ -401,24 +461,21 @@ async function chooseStarter(): Promise<Starter | undefined> {
   return pick?.starter;
 }
 
-async function compileCommand(ctrl: Controller, starter?: Starter): Promise<void> {
-  const instruction = (await vscode.window.showInputBox({
-    title: starter ? `Covenant: ${starter.title}` : "Covenant: Draft Rules",
-    prompt: starter ? "Edit this starter to fit your repository" : "Describe the rules your coding agent should follow",
-    value: starter?.instruction,
-    placeHolder: "Do not change public APIs. Run tests before committing.",
-    ignoreFocusOut: true,
-  }))?.trim();
-  if (!instruction || !ctrl.isOpen) return;
-  const compiler = await compilerOptions(ctrl, Boolean(starter));
-  if (!compiler || !ctrl.isOpen) return;
-  const base = ["compile", "--unattended", "--format", "json", ...compiler];
-
+async function runCompileDraft(
+  ctrl: Controller,
+  instruction: string,
+  compiler: string[],
+  packs: string[] = [],
+): Promise<void> {
+  const packArgs = packs.flatMap((name) => ["--pack", name]);
+  const base = ["compile", "--unattended", "--format", "json", ...compiler, ...packArgs];
   const original = readPolicy(ctrl.covenantPath);
   const draft = (answers: string[]) =>
-    vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Covenant: compiling…" }, () =>
-      ctrl.cli.json<CompileResult>([...base, "--dry-run", ...answers.flatMap((a) => ["--answer", a]), "--", instruction], 900_000, 3),
-    );
+    vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: "Covenant: compiling…" }, () => {
+      const args = [...base, "--dry-run", ...answers.flatMap((a) => ["--answer", a])];
+      if (instruction) args.push("--", instruction);
+      return ctrl.cli.json<CompileResult>(args, 900_000, 3);
+    });
 
   let result = await draft([]);
   // Ask the clarification questions the compiler found (highest impact first, at most three).
@@ -450,6 +507,92 @@ async function compileCommand(ctrl: Controller, starter?: Starter): Promise<void
     const guidance = errors.length ? "Fix the errors listed in the draft and try again." : "Add a concrete rule and draft again.";
     void vscode.window.showWarningMessage(`Covenant: ${guidance}`);
   }
+}
+
+async function compileCommand(ctrl: Controller, starter?: Starter): Promise<void> {
+  const instruction = (await vscode.window.showInputBox({
+    title: starter ? `Covenant: ${starter.title}` : "Covenant: Draft Rules",
+    prompt: starter ? "Edit this starter to fit your repository" : "Describe the rules your coding agent should follow",
+    value: starter?.instruction,
+    placeHolder: "Do not change public APIs. Run tests before committing.",
+    ignoreFocusOut: true,
+  }))?.trim();
+  if (!instruction || !ctrl.isOpen) return;
+  const compiler = await compilerOptions(ctrl, Boolean(starter));
+  if (!compiler || !ctrl.isOpen) return;
+  await runCompileDraft(ctrl, instruction, compiler);
+}
+
+async function choosePack(name?: string): Promise<RulePack | undefined> {
+  if (name) return rulePacks.find((item) => item.name === name);
+  const pick = await vscode.window.showQuickPick(
+    rulePacks.map((pack) => ({
+      label: pack.name,
+      description: pack.summary,
+      detail: pack.rules.join(" · "),
+      pack,
+    })),
+    { title: "Covenant: Choose a Rule Pack", matchOnDescription: true, matchOnDetail: true, ignoreFocusOut: true },
+  );
+  return pick?.pack;
+}
+
+async function draftPackCommand(ctrl: Controller, packName?: string): Promise<void> {
+  const pack = await choosePack(packName);
+  if (!pack || !ctrl.isOpen) return;
+  const extra = await vscode.window.showInputBox({
+    title: `Covenant: ${pack.name} pack`,
+    prompt: "Optional extra instruction to combine with this pack (leave blank for pack rules only)",
+    placeHolder: "e.g., Fix the login timeout without changing public APIs",
+    ignoreFocusOut: true,
+  });
+  if (extra === undefined || !ctrl.isOpen) return;
+  const trimmed = extra.trim();
+  const compiler = trimmed ? await compilerOptions(ctrl, true) : ["--offline"];
+  if (!compiler || !ctrl.isOpen) return;
+  await runCompileDraft(ctrl, trimmed, compiler, [pack.name]);
+}
+
+function parseSuggestions(stdout: string): { rule: string; detail: string }[] {
+  const items: { rule: string; detail: string }[] = [];
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = /^\s*\d+\.\s+(.+?)\s{2,}\((.+)\)\s*$/.exec(line);
+    if (match) items.push({ rule: match[1].trim(), detail: match[2].trim() });
+  }
+  return items;
+}
+
+async function suggestCommand(ctrl: Controller): Promise<void> {
+  const result = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: "Covenant: analyzing Git history…" },
+    () => ctrl.cli.run(["suggest"], 120_000),
+  );
+  output.appendLine(`\n${ctrl.folder.name}: covenant suggest`);
+  if (result.stdout) output.appendLine(result.stdout.trimEnd());
+  if (result.stderr) output.appendLine(result.stderr.trimEnd());
+  if (!ctrl.isOpen) return;
+  if (result.code !== 0) {
+    void ctrl.failure("Could not analyze Git history. See the Covenant output.");
+    return;
+  }
+  const suggestions = parseSuggestions(result.stdout);
+  if (!suggestions.length) {
+    const choice = await vscode.window.showInformationMessage(
+      "No warning signs found in this repository's Git history. Try a rule pack to get started.",
+      "Browse Rule Packs",
+      "Show Output",
+    );
+    if (choice === "Browse Rule Packs" && ctrl.isOpen) await draftPackCommand(ctrl);
+    else if (choice === "Show Output") output.show();
+    return;
+  }
+  const picked = await vscode.window.showQuickPick(
+    suggestions.map((item) => ({ label: item.rule, description: item.detail, picked: true, item })),
+    { title: "Covenant: Suggested Rules from Git History", canPickMany: true, ignoreFocusOut: true },
+  );
+  if (!picked?.length || !ctrl.isOpen) return;
+  const instruction = picked.map((entry) => entry.item.rule).join(". ") + ".";
+  await runCompileDraft(ctrl, instruction, ["--offline"]);
 }
 
 async function saveDraft(ctrl: Controller): Promise<void> {
@@ -581,6 +724,11 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
       const starter = id === undefined ? await chooseStarter() : starters.find((item) => item.id === id);
       if (starter && ctrl.isOpen) await compileCommand(ctrl, starter);
     })),
+    register("covenant.draftPack", (ctrl, name?: string) => ctrl.act("Draft pack rules", () => draftPackCommand(ctrl, name))),
+    register("covenant.suggest", (ctrl) => ctrl.act("Suggest rules", () => suggestCommand(ctrl))),
+    vscode.commands.registerCommand("covenant.openSettings", () =>
+      vscode.commands.executeCommand("workbench.action.openSettings", "@ext:covenant.covenant"),
+    ),
     register("covenant.openDraft", (ctrl) => ctrl.draft && vscode.window.showTextDocument(ctrl.draft.uri, { preview: true })),
     register("covenant.saveDraft", (ctrl) => ctrl.act("Write rules", () => saveDraft(ctrl))),
     register("covenant.discardDraft", (ctrl) => {

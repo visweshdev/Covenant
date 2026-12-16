@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
 import * as vm from "node:vm";
-import { starters } from "../src/prompts";
+import { rulePacks, starters } from "../src/prompts";
 
 class MockElement {
   tagName: string;
@@ -21,6 +21,7 @@ class MockElement {
   children: (MockElement | string)[] = [];
   parent: MockElement | null = null;
   listeners = new Map<string, ((event: unknown) => void)[]>();
+  scrolledIntoView = false;
 
   constructor(tagName: string) {
     this.tagName = tagName.toLowerCase();
@@ -64,21 +65,36 @@ class MockElement {
 
   matches(selector: string): boolean {
     if (selector.startsWith("#")) return this.id === selector.slice(1);
-    const tagMatch = /^([a-z]+)?(?:\.([a-z0-9_-]+))?(?:\[([^\]=]+)(?:="([^"]*)")?\])?$/i.exec(selector);
-    if (!tagMatch) return false;
-    const [, tag, cls, attr, attrVal] = tagMatch;
-    if (tag && this.tagName !== tag.toLowerCase()) return false;
-    if (cls && !this.className.split(/\s+/).includes(cls)) return false;
-    if (attr) {
-      if (attr.startsWith("data-")) {
-        const key = attr.slice(5).replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
-        if (!(key in this.dataset)) return false;
-        if (attrVal !== undefined && this.dataset[key] !== attrVal) return false;
-      } else {
-        const val = this.attributes.get(attr);
-        if (val === undefined) return false;
-        if (attrVal !== undefined && val !== attrVal) return false;
+    let rest = selector;
+    const tagMatch = /^([a-z]+)/i.exec(rest);
+    if (tagMatch) {
+      if (this.tagName !== tagMatch[1].toLowerCase()) return false;
+      rest = rest.slice(tagMatch[0].length);
+    }
+    const classes = this.className.split(/\s+/).filter(Boolean);
+    while (rest.length > 0) {
+      const clsMatch = /^\.([a-z0-9_-]+)/i.exec(rest);
+      if (clsMatch) {
+        if (!classes.includes(clsMatch[1])) return false;
+        rest = rest.slice(clsMatch[0].length);
+        continue;
       }
+      const attrMatch = /^\[([^\]=]+)(?:="([^"]*)")?\]/.exec(rest);
+      if (attrMatch) {
+        const [, attr, attrVal] = attrMatch;
+        if (attr.startsWith("data-")) {
+          const key = attr.slice(5).replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+          if (!(key in this.dataset)) return false;
+          if (attrVal !== undefined && this.dataset[key] !== attrVal) return false;
+        } else {
+          const val = this.attributes.get(attr);
+          if (val === undefined) return false;
+          if (attrVal !== undefined && val !== attrVal) return false;
+        }
+        rest = rest.slice(attrMatch[0].length);
+        continue;
+      }
+      return false;
     }
     return true;
   }
@@ -111,6 +127,10 @@ class MockElement {
   }
 
   focus(): void {}
+
+  scrollIntoView(): void {
+    this.scrolledIntoView = true;
+  }
 }
 
 function mountSidebar() {
@@ -260,4 +280,219 @@ test("sidebar renders rich findings, tab badges, protected paths, and rule badge
   // Guide tab shows 3 / 3 completed checklist
   click(panel.querySelector("#tab-guide")!);
   assert.match(panel.textContent, /3 \/ 3/);
+});
+
+test("sidebar CSS enforces responsive wrapping, sticky tabs, and no mid-word button breaks", () => {
+  const cssPath = path.resolve(__dirname, "../../media/sidebar.css");
+  const css = fs.readFileSync(cssPath, "utf8");
+  const panelBlock = /#panel\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+  assert.doesNotMatch(panelBlock, /overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.btn\s*\{[^}]*overflow-wrap:\s*normal/s);
+  assert.match(css, /\.count-pill\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.match(css, /\.pill\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.match(css, /\.status-pill\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.match(css, /\.tabs\s*\{[^}]*position:\s*sticky/s);
+  assert.match(css, /\.action-grid\s*>\s*:last-child:nth-child\(odd\)\s*\{[^}]*grid-column:\s*1\s*\/\s*-1/s);
+  assert.match(css, /@media\s*\(max-width:\s*300px\)\s*\{[^}]*\.action-grid\s*\{[^}]*grid-template-columns:\s*1fr/s);
+  assert.match(css, /\.disclosure-title\s*\{[^}]*align-items:\s*flex-start/s);
+});
+
+test("pending draft replaces empty hero and demotes active hero to avoid competing primary CTAs", () => {
+  const { panel, sendState } = mountSidebar();
+
+  // Empty repo + pending draft: only the draft review hero renders
+  sendState({ folder: "demo", policy: false, draft: "ready", starters, rulePacks, reports: [] });
+  assert.equal(panel.querySelectorAll("button.btn-primary").length, 1);
+  assert.match(panel.querySelector("button.btn-primary")?.textContent ?? "", /Write Rules/);
+  assert.doesNotMatch(panel.textContent, /Give your agent clear rules/);
+
+  // Existing policy + pending draft: underlying hero is demoted so Write Rules is the only primary CTA
+  sendState({
+    folder: "demo",
+    policy: true,
+    draft: "ready",
+    starters,
+    rulePacks,
+    status: {
+      has_session: true,
+      repo_covenant_changed: false,
+      testCommands: [],
+      eventCount: 0,
+      protected: [],
+      harnesses: [],
+      budgetUsage: {},
+      recent: [],
+      rules: [],
+    },
+    reports: [],
+  });
+  const primaryButtons = panel.querySelectorAll("button.btn-primary");
+  assert.equal(primaryButtons.length, 1);
+  assert.match(primaryButtons[0].textContent, /Write Rules/);
+  assert.ok(panel.querySelector("section.demoted"));
+});
+
+test("finding hints render inline Markdown backticks as code spans without raw backticks", () => {
+  const { panel, sendState } = mountSidebar();
+  sendState({
+    folder: "demo",
+    policy: true,
+    starters,
+    rulePacks,
+    status: {
+      has_session: true,
+      repo_covenant_changed: false,
+      testCommands: ["python -m pytest -q"],
+      eventCount: 2,
+      protected: [],
+      harnesses: [],
+      budgetUsage: {},
+      recent: [],
+      rules: [{ id: "C3", kind: "TemporalObligation", text: "Run tests before committing", status: "enforced", checker: "trace_monitor", response: "block", blocks: 0 }],
+    },
+    reports: [
+      {
+        index: 0,
+        id: "C3",
+        clause: "Run tests before committing",
+        detail: "Edited `app.py` after last test run",
+        hint: "Run `python -m pytest -q` after your last edit (`covenant start` re-approves rules)",
+        text: "C3",
+        reminder: true,
+      },
+    ],
+  });
+
+  const hint = panel.querySelector("span.finding-hint");
+  assert.ok(hint);
+  assert.doesNotMatch(hint.textContent, /`/);
+  const codes = hint.querySelectorAll("code.inline-code").map((el) => el.textContent);
+  assert.deepEqual(codes, ["python -m pytest -q", "covenant start"]);
+});
+
+test("empty Overview shows live environment summary and Starter Prompts scrolls to #starter-prompts", () => {
+  const { panel, sendState, click } = mountSidebar();
+  sendState({
+    folder: "demo",
+    policy: false,
+    pythonPath: "/work/.venv/bin/python",
+    pythonVersion: "0.1.3",
+    compilerBackend: "openai",
+    isGitRepo: true,
+    gitHooksInstalled: false,
+    harnesses: [{ id: "cursor", label: "Cursor", installed: false, detected: true, config_path: ".cursor/hooks.json" }],
+    starters,
+    rulePacks,
+    reports: [],
+  });
+
+  // Replaces duplicate prose card with live environment summary
+  assert.doesNotMatch(panel.textContent, /From instruction to checks/);
+  assert.match(panel.textContent, /Workspace environment/);
+  assert.match(panel.textContent, /v0\.1\.3/);
+  assert.match(panel.textContent, /OpenAI-compatible/);
+  assert.match(panel.textContent, /detected: Cursor/);
+
+  // Clicking Starter Prompts switches to Guide and scrolls to #starter-prompts
+  const starterBtn = panel.querySelector('button[data-scroll="starter-prompts"]');
+  assert.ok(starterBtn);
+  click(starterBtn);
+  const section = panel.querySelector("#starter-prompts");
+  assert.ok(section);
+  assert.equal(section.scrolledIntoView, true);
+});
+
+test("Guide handles pythonChecking/error states, Change Python, updated agent copy, packs, suggest, and docs", () => {
+  const { panel, posted, sendState, click } = mountSidebar();
+
+  // While checking Python on startup, Step 1 must not appear completed
+  sendState({ folder: "demo", policy: false, pythonChecking: true, starters, rulePacks, reports: [] });
+  click(panel.querySelector("#tab-guide")!);
+  assert.match(panel.textContent, /0 \/ 3/);
+
+  // With a non-missingPython error and no status, Step 1 must not appear completed
+  sendState({ folder: "demo", policy: false, error: "CLI timed out", starters, rulePacks, reports: [] });
+  assert.match(panel.textContent, /0 \/ 3/);
+
+  // Once Python is ready, Step 1 shows interpreter detail + Change Python; Guide copy includes all harnesses and Gemini CLI
+  sendState({
+    folder: "demo",
+    policy: false,
+    pythonPath: "C:\\work\\.venv\\Scripts\\python.exe",
+    pythonVersion: "0.1.3",
+    compilerBackend: "auto",
+    isGitRepo: true,
+    starters,
+    rulePacks,
+    reports: [],
+  });
+  assert.match(panel.textContent, /1 \/ 3/);
+  assert.match(panel.textContent, /Change Python/);
+  assert.match(panel.textContent, /Claude Code, Cursor, Gemini CLI, Codex CLI, Copilot/);
+  assert.match(panel.textContent, /VS Code, Cursor, Codex, or Gemini CLI/);
+  assert.match(panel.textContent, /Rule packs & Git history/);
+  assert.match(panel.textContent, /Suggest from Git History/);
+  assert.match(panel.textContent, /Docs & settings/);
+
+  const packChip = panel.querySelector('button.pack-chip[data-value="hotfix"]');
+  assert.ok(packChip);
+  click(packChip);
+  assert.equal((posted.at(-1) as { action?: string; value?: string })?.action, "draftPack");
+  assert.equal((posted.at(-1) as { action?: string; value?: string })?.value, "hotfix");
+
+  const docsBtn = panel.querySelector('button[data-action="openDocs"][data-value="rules"]');
+  assert.ok(docsBtn);
+  click(docsBtn);
+  assert.equal((posted.at(-1) as { action?: string; value?: string })?.action, "openDocs");
+  assert.equal((posted.at(-1) as { action?: string; value?: string })?.value, "rules");
+});
+
+test("Overview surfaces hooks, budget usage meters, and Rules displays excluded protected paths and concise search placeholder", () => {
+  const { panel, sendState, click } = mountSidebar();
+  sendState({
+    folder: "demo",
+    policy: true,
+    compilerBackend: "gemini",
+    gitHooksInstalled: true,
+    starters,
+    rulePacks,
+    status: {
+      has_session: true,
+      repo_covenant_changed: false,
+      testCommands: ["pytest"],
+      eventCount: 14,
+      protected: [{ clause: "C2", paths: ["data/**"], exclude: ["data/cache/**"] }],
+      harnesses: [{ id: "cursor", label: "Cursor", installed: true, detected: true, config_path: ".cursor/hooks.json" }],
+      budgetUsage: {
+        C4: { minutes: [12.5, 20], actions: [45, 50], cost_usd: null, cost_unavailable: true },
+      },
+      recent: [],
+      rules: [
+        { id: "C2", kind: "EffectProhibition", text: "Don't delete user data", status: "enforced", checker: "effect_monitor", response: "rollback", blocks: 0 },
+        { id: "C4", kind: "EffectProhibition", text: "Stop after 20 minutes", status: "enforced", checker: "budget", response: "block", blocks: 0 },
+      ],
+    },
+    reports: [],
+  });
+
+  // Enforcement strip & budget card visible on Overview without expanding Task activity
+  const strip = panel.querySelector("section.status-strip");
+  assert.ok(strip);
+  assert.match(strip.textContent, /Git/);
+  assert.match(strip.textContent, /Cursor/);
+  assert.match(strip.textContent, /Google Gemini/);
+
+  const budget = panel.querySelector("section.budget-card");
+  assert.ok(budget);
+  assert.match(budget.textContent, /12\.5 \/ 20 min/);
+  assert.match(budget.textContent, /45 \/ 50/);
+  assert.match(budget.textContent, /Cost telemetry unavailable/);
+  assert.equal(budget.querySelectorAll("progress.budget-meter").length, 2);
+
+  // Rules tab shows concise placeholder and excluded paths
+  click(panel.querySelector("#tab-rules")!);
+  const search = panel.querySelector("#rule-search");
+  assert.equal(search?.placeholder, "Search rules, checkers, paths");
+  const excludedChip = panel.querySelector("li.code-chip.excluded");
+  assert.equal(excludedChip?.textContent, "data/cache/**");
 });
