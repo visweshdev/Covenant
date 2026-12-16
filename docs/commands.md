@@ -51,6 +51,7 @@ combine the pack with a real instruction.
 | `covenant undo [ID]` | Restores a restore point (default: the latest) | `--yes` |
 | `covenant alerts [show\|test]` | Shows alert settings by default or sends a test alert | |
 | `covenant dashboard` | Opens the local dashboard | `--port` (8765), `--no-open`, `--read-only` |
+| `covenant update` | Checks PyPI for updates, upgrades Covenant, or toggles background auto-updates | `--check`, `--auto on\|off`, `--status` |
 | `covenant record ...` | Tells Covenant what an agent did, for agents without hooks: `edit PATH`, `run CMD --exit-code N`, `commit [--sha]`, `push [--remote]`, `effect OP TARGET [--db]` | |
 
 ## Integrations
@@ -111,6 +112,10 @@ agent command's exit status after a successful launch. Inspect the report produc
 | `COVENANT_POLICY` | Team policies applied to every repo on this machine |
 | `COVENANT_SNAPSHOTS` | `0` turns restore points off |
 | `COVENANT_NO_DAEMON` | Set to run every hook in a fresh Python instead of the daemon |
+| `COVENANT_NO_UPDATE` | `1` disables background update checks, auto-updates, and update notices |
+| `COVENANT_AUTO_UPDATE` | `0` disables silent background upgrades while still showing update notices |
+| `COVENANT_UPDATE_INTERVAL_SECONDS` | Override the 6-hour (`21600`) interval between background PyPI update checks |
+| `COVENANT_UPDATE_URL` | Override the PyPI JSON endpoint used for update checks (primarily for testing) |
 | `COVENANT_SLACK_WEBHOOK`, `COVENANT_ALERT_WEBHOOK`, `COVENANT_ALERT_EMAIL` | Where alerts go |
 | `COVENANT_SMTP_PASSWORD` | The SMTP password for email alerts (the variable name can be changed in `alerts.yaml`) |
 | `COVENANT_HOOK_TOKEN` | The hook server's token (set by the sandbox) |
@@ -134,6 +139,7 @@ agent command's exit status after a successful launch. Inspect the report produc
 | `<state-dir>/sandbox/` | Generated Compose configuration, hook files and local hook token |
 | `~/.covenant/alerts.yaml` | Alert settings ([format](tools.md#alerts)) |
 | `~/.covenant/policies/` | Cached team policies fetched from https |
+| `~/.covenant/update-state.json` | Cached PyPI update check state, pending update notice, and auto-update preference |
 
 ---
 

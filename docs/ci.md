@@ -31,6 +31,8 @@ jobs:
           comment: "false"
 ```
 
+> Pin to a specific tag (`@v0.1.3`) for reproducible CI, or use the moving major tag (`@v0`, updated automatically on stable releases) to receive `0.x` updates without editing your workflow.
+
 | Input | Default | What it does |
 |---|---|---|
 | `comment` | `true` | Comment on the PR (needs `pull-requests: write`) |
