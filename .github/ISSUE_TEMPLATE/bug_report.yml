@@ -83,7 +83,7 @@ body:
         - OS: Windows 11 / macOS 15 / Ubuntu 24.04
         - Python: 3.12.x
         - Git: 2.45.x
-        - Compiler backend (if relevant): claude-cli / openai / gemini / anthropic / heuristic
+        - Compiler backend (if relevant): auto / offline / openai / gemini / anthropic / claude-code / codex-cli / gemini-cli
     validations:
       required: true
 
