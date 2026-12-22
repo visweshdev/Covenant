@@ -1,0 +1,13 @@
+# 10 complex, well-known repositories for multi-benchmark stress testing (zero overlap with repos.txt / repos-batch2.txt):
+# 3 Python (Django, SQLAlchemy, Celery), 3 TypeScript monorepos (Prisma, Drizzle ORM, Vite),
+# 2 Go (Prometheus, GORM), 1 Rust workspace (Axum), 1 Java (MyBatis).
+https://github.com/django/django
+https://github.com/sqlalchemy/sqlalchemy
+https://github.com/celery/celery
+https://github.com/prisma/prisma
+https://github.com/drizzle-team/drizzle-orm
+https://github.com/vitejs/vite
+https://github.com/prometheus/prometheus
+https://github.com/go-gorm/gorm
+https://github.com/tokio-rs/axum
+https://github.com/mybatis/mybatis-3
