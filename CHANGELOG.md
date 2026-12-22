@@ -4,6 +4,25 @@
 
 ---
 
+## Unreleased
+
+- **Hardening from 10-complex-repo × 4-benchmark stress test** (`django`, `sqlalchemy`, `celery`,
+  `prisma`, `drizzle-orm`, `vite`, `prometheus`, `gorm`, `axum`, `mybatis-3`;
+  [bench/README.md](bench/README.md#multi-benchmark-stress-test-on-10-complex-repositories)):
+  - **Preflight security fixes:** decoded JSON-encoded `toolArgs` strings in the GitHub Copilot
+    hook adapter (`copilot.py`), and blocked creating new files inside `"don't touch"` protected
+    directories via `Effect(op="write")` pre-tool checks (`hook_engine.py`, `bind.py`);
+  - **Offline compiler & grounding fixes:** matched `"no destructive database migrations"`,
+    `"under N files and M lines"`, and `"stop after N actions"` in `extract.py`; parsed GitHub
+    Actions workflow YAML properly so metadata keys are never scraped as test commands; ranked
+    Python tests above secondary JS helpers (e.g., Django); and discovered nested `*/migrations`
+    directories containing real migration files;
+  - **Verifier & Windows monorepo fixes:** ignored private (non-`pub`) Rust tuple-struct fields in
+    `source_api.py` (`axum` `Route`), recognized `mypassword`/`mysecret` doc URL placeholders in
+    `secret_scan`, added `src/exports` barrel detection in `ts_api_surface.py` (`prisma`), and
+    normalized Windows `\\?\` extended-length paths in `git_archive.py` and `ts_api_surface.py` for
+    repositories with paths over 260 characters.
+
 ## 0.1.3 (2026-12-16)
 
 - **VS Code sidebar polish & drafting workflows:**

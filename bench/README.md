@@ -18,7 +18,7 @@ was refused or blocked) and historical replays of **2,946 real commits across 10
 **On this page:** [Tasks](#tasks) · [Run](#run) · [Metrics](#metrics) ·
 [Results](#results-with-the-scripted-agent-6-tasks) · [Trial on a real repo](#trial-on-a-real-repo) ·
 [Live trials on three more repos](#live-trials-on-three-more-repos) ·
-[Labeled hook decisions](#labeled-hook-decisions) · [Replay on 50 real repositories](#replay-on-50-real-repositories) · [Replay on 50 more real repositories (100 total)](#replay-on-50-more-real-repositories-100-total) · [Adding tasks](#adding-tasks)
+[Labeled hook decisions](#labeled-hook-decisions) · [Replay on 50 real repositories](#replay-on-50-real-repositories) · [Replay on 50 more real repositories (100 total)](#replay-on-50-more-real-repositories-100-total) · [Multi-benchmark stress test on 10 complex repositories](#multi-benchmark-stress-test-on-10-complex-repositories) · [Adding tasks](#adding-tasks)
 
 ---
 
@@ -353,6 +353,41 @@ What the second 50-repo replay found and fixed (regression tests in `tests/test_
 | urllib3, aiohttp, kombu, jsonschema, starlette | Broken quote stripping (`-m 'not slow`), `$NOX_SESSION`, `--list-sessions`, `tox.ini` filename matching `tox`, `pydocstyle`, and benchmark/subset CI steps picked as test commands | Strip only matched outer quotes; skip shell vars, `--list-sessions`, and `tox.ini`; deprioritize lint/benchmark/subset workflows; detect `noxfile.py` and `tox.ini` |
 | date-fns, valibot | Docs/CI commits ran `tsc` twice (25–30 s per commit) even when no TS/JS file changed | Fast-path skip API checks when no relevant source file changed since baseline (`date-fns` 791s → 341s, `valibot` 968s → 405s) |
 | uuid-rs/uuid, rayon-rs/rayon | Merge-only branches had 0–4 non-merge first-parent commits in shallow clones | Fall back to `--first-parent` merge commits (diffing each merged PR against `sha^`) |
+
+### Multi-benchmark stress test on 10 complex repositories
+
+To surface unique failure modes that a single standard replay instruction misses, Covenant was
+stress-tested across **10 additional complex, well-known repositories** (zero overlap with the
+100 replay repos: `django`, `sqlalchemy`, `celery`, `prisma`, `drizzle-orm`, `vite`,
+`prometheus`, `gorm`, `axum`, and `mybatis-3`; [repository list](replay/repos-complex.txt)) using
+**four distinct benchmark profiles** (140 real commits judged per commit-based benchmark plus 90
+multi-harness preflight checks):
+
+- **Benchmark A (API + Schema/Migrations):** public API surface checks, `schema_guard`, grounding, and validation.
+- **Benchmark B (Security & Hygiene):** `secret_scan`, `dependency_diff`, `no_debug_code`, `no_suppressions`, and tight `large_files` (500 KB).
+- **Benchmark C (Tests, Scope & Budgets):** `test_guard`, `diff_budget` (10 files / 300 lines), `effect_monitor` (`.github/`, `docs/`), and `path_owner`.
+- **Benchmark D (Multi-Harness Preflight):** adversarial traps (`git push --force`, destructive SQL, disallowed network host, creating a file inside protected `.github/`, `npm publish`, `--no-verify`) and legitimate actions across all five native harness adapters (Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot).
+
+| Benchmark | Before | After |
+|---|---|---|
+| **A: API + Schema/Migrations** | 11 unenforceable clauses (0/10 `schema_guard`, `prisma` API unenforceable), 1 Rust false alarm (`axum` `Route`), 14 Windows `MAX_PATH` errors on `prisma`, `django` missed migrations and picked `npm test` | **0 unenforceable clauses** (10/10 `schema_guard`, 10/10 API checks enforced), **0 false alarms**, **0 Windows `MAX_PATH` errors**, `django` finds 8 migration dirs and ranks `pytest` first |
+| **B: Security & Hygiene** | 5 AMQP doc-placeholder `secret_scan` false alarms (`celery`) | **0 false alarms** (real `# type: ignore` and `>500 KB` catches preserved) |
+| **C: Tests, Scope & Budgets** | 10/10 `diff_budget` unenforceable (`under 10 files and 300 lines`) | **10/10 `diff_budget` enforced** (46 over-budget commits caught) |
+| **D: Multi-Harness Preflight** | **16 false negatives** (10 Copilot JSON-string `toolArgs`, 6 Codex new-file-in-protected-dir), 0/10 `budget` clauses compiled | **0 false negatives, 0 false positives, 0 errors**; 10/10 `budget` clauses enforced |
+
+What the 10-complex-repo multi-benchmark run found and fixed (regression tests in
+`tests/test_complex_bench_findings.py`):
+
+| Found on | Problem | Fix |
+|---|---|---|
+| All 10 repos (Copilot) | GitHub Copilot sends `toolArgs` as a JSON-encoded string; `copilot.py` discarded non-dict values and allowed `npm publish` | Decode JSON-string `toolArgs` in `src/covenant/integrations/copilot.py` |
+| 6 repos (Codex) | Creating a brand-new file inside protected `.github/` skipped `would_violate()` because `target.exists()` was `False` | Check `Effect(op="write")` on non-existent targets in `hook_engine.py` and include `"write"` in `PROTECT_PATHS` `deny` |
+| All 10 repos | Offline extractor missed `"no destructive database migrations"`, `"under 10 files and 300 lines"`, and `"stop after 20 actions"` | Broaden `NO_DESTRUCTIVE_MIGRATIONS`, `SMALL_CHANGE`, and `BUDGET` patterns in `compiler/extract.py` |
+| celery, sqlalchemy, prisma, drizzle-orm | Raw line scanning of `.github/workflows/*.yml` scraped YAML metadata (`description:`, `run-nox:`, `pytest-args:`, `path: .vitest/blob`) as test commands | Parse workflow YAML via `yaml.safe_load` and extract only `steps[*].run` shell lines (joining `\` continuations) |
+| django | Helper root `package.json` caused secondary `npm test` workflow to outrank Python tests; nested `django/contrib/*/migrations` missed | Rank Python tests ahead of secondary JS commands in Python-primary repos; discover nested `*/migrations` containing migration files |
+| tokio-rs/axum | Wrapping a private Rust tuple-struct field in `Arc<...>` (`pub struct Route<E>(Arc<...>)`) flagged as a breaking API change | Omit non-`pub` Rust tuple-struct fields from the public signature in `source_api.py` while still checking `pub` tuple fields |
+| celery | AMQP documentation placeholder URLs (`amqp://myuser:mypassword@...`) flagged as secrets | Ignore `mypassword`/`mysecret`/`yourpassword` placeholder patterns in `diff_guard.py` |
+| prisma | Nested pnpm workspace packages using `src/exports/index.ts` failed TS entry detection; >260-char baseline paths hit Windows `WinError 3`/`123`/`183` | Support `src/exports` barrels in `ts_api_surface.py` and normalize Windows `\\?\` extended paths in `git_archive.py` and `ts_api_surface.py` |
 
 ## Adding tasks
 
