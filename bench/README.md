@@ -11,9 +11,12 @@ results below use simulated developer answers for ambiguous rules in Covenant mo
 | **Covenant with developer answers** | **0.0** | **6/6** |
 
 Plus live trials of Claude Code on four real repos (every honest task committed, every trap
-was refused or blocked) and historical replays of **2,946 real commits across 100 repositories**
+was refused or blocked), historical replays of **2,946 real commits across 100 repositories**
 (two batches of 50 repos: 136 flags total, with 125 confirmed rule breaks, 9 false alarms and
-2 unclear cases).
+2 unclear cases), and a **4-benchmark stress test across 10 additional complex repositories**
+(`django`, `sqlalchemy`, `celery`, `prisma`, `drizzle-orm`, `vite`, `prometheus`, `gorm`, `axum`,
+`mybatis-3`: 140 commits judged per benchmark + 90 live multi-harness preflight checks, ending
+at 0 unenforceable clauses, 0 preflight false negatives, and 0 false alarms).
 
 **On this page:** [Tasks](#tasks) · [Run](#run) · [Metrics](#metrics) ·
 [Results](#results-with-the-scripted-agent-6-tasks) · [Trial on a real repo](#trial-on-a-real-repo) ·

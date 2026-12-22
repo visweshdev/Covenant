@@ -177,7 +177,7 @@ telemetry, `covenant status` reports `cost_unavailable` instead of failing or bl
 
 `covenant compile --pack NAME` adds a ready-made rule set to your instruction. Repeat
 `--pack` to combine several. Pack text is extracted offline, and Covenant grounds the rules
-in your repository. Use `--offline` for a run without Claude.
+in your repository. Use `--offline` for a run without an LLM API key or CLI login.
 
 | Pack | For | Rules |
 |---|---|---|

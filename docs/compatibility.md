@@ -17,19 +17,28 @@ previous release.
 
 See [manual Git hook setup](agents.md#git-hooks) for existing hooks.
 
-## Published `covenant-agents` 0.1.2
+## Published `covenant-agents` 0.1.3
 
-The PyPI wheel declares Python 3.11 or later. [PyPI release and provenance](https://pypi.org/project/covenant-agents/0.1.2/)
+The current PyPI release (`0.1.3`, December 16, 2026) declares Python 3.11 or later and ships
+with Trusted Publishing provenance attestations, plus matching GitHub Release wheel, source
+archive, `covenant-0.1.3.vsix`, and moving `@v0` GitHub Action tag.
+[PyPI release and provenance](https://pypi.org/project/covenant-agents/0.1.3/) ·
+[GitHub Release v0.1.3](https://github.com/visweshdev/Covenant/releases/tag/v0.1.3)
 
-On November 22, 2026, clean installations on Windows with CPython 3.13.15 and Git
-2.55.0.windows.5 passed the 0.1.1 to 0.1.2 upgrade, blocking and allowing real commits, manual
-integration with an existing default-directory hook, and removal.
+*(The previous `0.1.2` wheel was verified on November 22, 2026 on Windows with CPython 3.13.15
+and Git 2.55.0.windows.5 for the `0.1.1` → `0.1.2` upgrade, commit blocking/allowing, manual
+hook integration, and removal.)*
 
-## Current checkout
+## Current checkout (`main` after `0.1.3`)
 
-The November 23, 2026 workflow for `df870f4` passed all 12 jobs, including six Python
-matrix jobs, three distribution checks, quality checks, the Docker smoke test and the
-Linux VS Code extension job. [GitHub Actions run](https://github.com/visweshdev/Covenant/actions/runs/45180331190)
+On December 22, 2026, [PR #2](https://github.com/visweshdev/Covenant/pull/2) (`b565fa7`) passed
+all 12 CI jobs (six Python matrix jobs across Ubuntu/macOS/Windows on Python 3.11 & 3.13, three
+distribution checks, `quality`, Docker `sandbox`, and Linux VS Code `extension`) and added
+post-`0.1.3` fixes from the 10-complex-repo multi-benchmark stress test: JSON-string `toolArgs`
+decoding in Copilot hooks, `Effect(op="write")` blocking for new files inside protected
+directories, workflow YAML `steps[*].run` parsing, nested Django migration discovery, Rust
+private tuple-struct handling, `src/exports` TS barrels, and Windows `\\?\` long-path archive
+handling.
 
 | Surface | Versions or environment | Scope |
 |---|---|---|

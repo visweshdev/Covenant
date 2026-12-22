@@ -41,7 +41,8 @@ python -m pytest -q
 | `src/covenant/packs.py` | Rule packs |
 | `src/covenant/runtime.py`, `monitors/` | Enforcement: events, the trace, side effects, escalation |
 | `src/covenant/verifiers/` | The checkers, registered in `registry.py` |
-| `src/covenant/integrations/` | Claude Code hooks and the MCP server |
+| `src/covenant/integrations/` | Shared `HookEngine`, native hooks (Claude Code, Cursor, Gemini CLI, Codex CLI, Copilot), and the MCP server |
+| `src/covenant/llm.py`, `updater.py` | Zero-dependency multi-provider LLM router and silent background self-updater |
 | `src/covenant/hookclient.py`, `server.py` | Fast hooks: the tiny client and the daemon it talks to |
 | `src/covenant/snapshots.py`, `explain.py`, `alerts.py`, `suggest.py` | Undo, explain, alerts, suggest |
 | `src/covenant/policy.py` | Team policies |
