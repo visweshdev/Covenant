@@ -174,10 +174,10 @@ class HookEngine:
                 if not path:
                     continue
                 target = Path(path) if Path(path).is_absolute() else self.rt.repo_root / path
-                if target.exists():
-                    reports = self.rt.would_violate(Effect(op="overwrite", target=path))
-                    if reports:
-                        return self._refuse("Covenant denied this edit", reports)
+                op = "overwrite" if target.exists() else "write"
+                reports = self.rt.would_violate(Effect(op=op, target=path))
+                if reports:
+                    return self._refuse("Covenant denied this edit", reports)
                 reports = self.rt.scope_reports(path)
                 if reports:
                     return self._refuse("Covenant denied this edit", reports)

@@ -42,6 +42,18 @@ def _classify_tool(name: str) -> ToolKind:
     return "other"
 
 
+def _decode_tool_input(raw_input: Any) -> dict[str, Any]:
+    if isinstance(raw_input, dict):
+        return raw_input
+    if isinstance(raw_input, str) and raw_input.strip():
+        try:
+            parsed = json.loads(raw_input)
+        except ValueError:
+            return {}
+        return parsed if isinstance(parsed, dict) else {}
+    return {}
+
+
 def _file_paths(tool_input: dict[str, Any]) -> list[str]:
     paths: list[str] = []
     for key in ("filePath", "file_path", "path", "targetFile", "target_file"):
@@ -94,7 +106,7 @@ class CopilotAdapter:
         if event == "preToolUse":
             tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
             raw_input = payload.get("tool_input") if "tool_input" in payload else payload.get("toolArgs")
-            tool_input = raw_input if isinstance(raw_input, dict) else {}
+            tool_input = _decode_tool_input(raw_input)
             kind = _classify_tool(tool_name)
             return NormalizedEvent(
                 kind="pre_tool", tool_kind=kind, tool_name=tool_name,
@@ -106,7 +118,7 @@ class CopilotAdapter:
         if event in ("postToolUse", "postToolUseFailure"):
             tool_name = str(payload.get("tool_name") or payload.get("toolName") or "")
             raw_input = payload.get("tool_input") if "tool_input" in payload else payload.get("toolArgs")
-            tool_input = raw_input if isinstance(raw_input, dict) else {}
+            tool_input = _decode_tool_input(raw_input)
             tool_result = as_dict(payload.get("tool_result"))
             exit_code = tool_result.get("exit_code")
             succeeded = (event == "postToolUse") and exit_code in (None, 0) and not tool_result.get("error")
