@@ -71,7 +71,7 @@
 <td valign="top">
 <img src="assets/icons/bench.svg" width="40" align="left" hspace="10" alt="">
 <a href="../bench/README.md"><b>Benchmark</b></a><br>
-<sub>CovenantBench, live trials with Claude Code on 4 repos, and the replay of 2,946 commits from 100 repos.</sub>
+<sub>CovenantBench, live trials on 4 repos, a 2,946-commit replay across 100 repos, and a 4-benchmark stress test on 10 complex repos.</sub>
 </td>
 </tr>
 </table>
