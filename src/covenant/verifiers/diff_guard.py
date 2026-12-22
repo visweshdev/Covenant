@@ -251,7 +251,10 @@ _ASSIGNED = re.compile(
     r"(?i)\b(password|passwd|pwd|secret|api[_\-]?key|apikey|auth[_\-]?token|access[_\-]?token|client[_\-]?secret|private[_\-]?key)"
     r"\w*\s*[:=]\s*['\"]([^'\"\s]{10,})['\"]"
 )
-_PLACEHOLDER = re.compile(r"(?i)x{4,}|\*{4,}|example|placeholder|changeme|change[_\-]me|your[_\-]|dummy|fake|test|sample|redacted|<[^>]+>|\$\{|\{\{|%\(")
+_PLACEHOLDER = re.compile(
+    r"(?i)x{4,}|\*{4,}|example|placeholder|changeme|change[_\-]me|your[_\-]?|my[_\-]?(?:password|passwd|secret|token|key)|"
+    r"dummy|fake|test|sample|redacted|<[^>]+>|\$\{|\{\{|%\("
+)
 
 
 def _looks_random(value: str) -> bool:
