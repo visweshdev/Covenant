@@ -21,15 +21,15 @@ import tempfile
 from pathlib import Path
 
 from ..feedback import ViolationReport
-from ..git_archive import extract_git_archive
+from ..git_archive import extract_git_archive, win_long_path
 from ..ir import Clause
 from .api_surface import _has_changed_files, diff_surfaces
 
 EXTRACTOR = Path(__file__).with_name("ts_extract.js")
-DEFAULT_ENTRIES = ["src/index.ts", "src/index.tsx", "src/index.mts", "source/index.ts", "index.ts", "lib/index.ts",
-                   "src/main.ts", "index.d.ts", "types/index.d.ts", "typings/index.d.ts"]
+DEFAULT_ENTRIES = ["src/index.ts", "src/index.tsx", "src/index.mts", "src/exports/index.ts", "source/index.ts",
+                   "index.ts", "lib/index.ts", "src/main.ts", "index.d.ts", "types/index.d.ts", "typings/index.d.ts"]
 BUILD_DIRS = ("dist", "distribution", "build", "lib", "out", "esm", "cjs", "types")
-SOURCE_DIRS = ("src", "source", "lib", "types", "typings", "")
+SOURCE_DIRS = ("src", "src/exports", "source", "lib", "types", "typings", "")
 SOURCE_EXTS = (".ts", ".tsx", ".mts", ".cts", ".d.ts", ".d.mts")
 
 
@@ -327,11 +327,11 @@ def materialize(repo_root: Path, ref: str) -> Path:
     dest = base / sha.stdout.strip()
     if (dest / ".complete").exists():
         return dest
-    shutil.rmtree(dest, ignore_errors=True)
+    shutil.rmtree(win_long_path(dest), ignore_errors=True)
     archive = subprocess.run(["git", "-C", str(repo_root), "archive", "--format=tar", sha.stdout.strip()], capture_output=True, check=False)
     if archive.returncode != 0:
         raise TsSurfaceError(archive.stderr.decode(errors="replace").strip())
-    dest.mkdir(parents=True)
+    dest.mkdir(parents=True, exist_ok=True)
     extract_git_archive(archive.stdout, dest)
     (dest / ".complete").write_text("", encoding="utf-8")
     return dest
