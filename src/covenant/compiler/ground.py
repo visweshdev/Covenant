@@ -13,6 +13,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from ..verifiers import source_api, ts_api_surface
 
 SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "env", "__pycache__", "dist", "build", ".tox", ".mypy_cache",
@@ -192,20 +194,70 @@ _SIDE_WORKFLOW = re.compile(r"(?:bench|lint|style|doc|downstream|release|publish
 _SUBSET_PYTEST = re.compile(r"\bpytest\b.*\btests/[\w./-]+")
 
 
+_JS_TEST_CMD = re.compile(r"^(?:npm|yarn|pnpm|bun|npx)\s+", re.IGNORECASE)
+
+
+def _workflow_run_commands(text: str) -> list[str]:
+    """Extract executable shell lines from GitHub Actions `jobs.*.steps[*].run` blocks only."""
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return []
+    if not isinstance(doc, dict):
+        return []
+    step_lists: list[list[object]] = []
+    if isinstance(doc.get("steps"), list):
+        step_lists.append(doc["steps"])
+    jobs = doc.get("jobs")
+    if isinstance(jobs, dict):
+        for job in jobs.values():
+            if isinstance(job, dict) and isinstance(job.get("steps"), list):
+                step_lists.append(job["steps"])
+    commands: list[str] = []
+    for steps in step_lists:
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            run_block = step.get("run")
+            if not isinstance(run_block, str):
+                continue
+            # Join explicit shell line continuations (`\` at end of line) before scanning.
+            joined = re.sub(r"\\\r?\n\s*", " ", run_block)
+            for raw_line in joined.splitlines():
+                cmd = _strip_outer_quotes(raw_line.strip())
+                if cmd:
+                    commands.append(cmd)
+    return commands
+
+
+def find_migration_dirs(root: Path) -> list[str]:
+    """Find top-level migration folders, falling back to nested Django/app `*/migrations` folders."""
+    direct = [d for d in MIGRATION_DIRS if (root / d).is_dir()]
+    if direct:
+        return direct
+    nested: list[str] = []
+    skip_parts = {"tests", "test", "testing", "examples", "example", "fixtures", "app_template", "docs"}
+    for dirpath, _filenames in _walk(root, max_depth=4):
+        if dirpath.name != "migrations":
+            continue
+        rel = dirpath.relative_to(root)
+        if any(part in skip_parts for part in rel.parts[:-1]):
+            continue
+        # Only count migration dirs that actually contain migration files (.py or .sql), not empty templates.
+        if any(f.suffix in (".py", ".sql") and f.name != "__init__.py" for f in dirpath.iterdir() if f.is_file()):
+            nested.append(rel.as_posix())
+    return sorted(nested)
+
+
 def find_test_commands(root: Path) -> list[tuple[str, str]]:
     found: list[tuple[str, str]] = []
     workflows = root / ".github" / "workflows"
     if workflows.is_dir():
         for wf in sorted(workflows.glob("*.y*ml")):
-            for line in wf.read_text(encoding="utf-8", errors="ignore").splitlines():
-                cmd = line.strip()
-                if cmd.startswith("- "):
-                    cmd = cmd[2:].strip()
-                if cmd.startswith("run:"):
-                    cmd = cmd[4:].strip()
-                cmd = _strip_outer_quotes(cmd)
+            wf_text = wf.read_text(encoding="utf-8", errors="ignore")
+            for cmd in _workflow_run_commands(wf_text):
                 # `${{ matrix.x }}` and `$NOX_SESSION` are CI-only; `--list-sessions` runs no tests.
-                # A `{...}`/`[...]` line is a YAML value (a matrix entry), not a command.
+                # A `{...}`/`[...]` line is a YAML/JSON literal, not a command.
                 if (cmd and TEST_RUNNERS.search(cmd) and not cmd.startswith(("#", "-", "name:", "uses:", "{", "["))
                         and "${{" not in cmd and not _UNRESOLVED_SHELL_VAR.search(cmd)
                         and not _NON_RUN_FLAGS.search(cmd)
@@ -245,9 +297,21 @@ def find_test_commands(root: Path) -> list[tuple[str, str]]:
     for cmd, src in found:
         unique.setdefault(cmd, src)
     # Best first: the main test suite over type checks/linters/narrow subsets/benchmark workflows,
-    # then commands this machine can run (a CI step may use a tool, like uv or tox, that isn't installed here).
+    # secondary JS commands in Python-primary repos (like Django with admin JS helpers), then runnable commands.
+    js_primary = False
+    if pkg.is_file():
+        try:
+            pkg_data = json.loads(pkg.read_text(encoding="utf-8"))
+            js_primary = bool(
+                any(pkg_data.get(k) for k in ("main", "module", "exports", "bin", "workspaces"))
+                or find_ts_entries(root)
+            )
+        except (OSError, ValueError):
+            pass
+    non_js_repo = python_project and not js_primary
     return sorted(unique.items(), key=lambda item: (
         _side_check(item[0]) or bool(_SIDE_WORKFLOW.search(item[1])),
+        non_js_repo and bool(_JS_TEST_CMD.match(item[0])),
         bool(_SUBSET_PYTEST.search(item[0])),
         not _runnable(item[0]),
     ))
@@ -296,5 +360,5 @@ def ground(root: Path) -> RepoFacts:
         db_tables=find_db_tables(root),
         db_files=find_db_files(root),
         test_commands=find_test_commands(root),
-        migration_dirs=[d for d in MIGRATION_DIRS if (root / d).is_dir()],
+        migration_dirs=find_migration_dirs(root),
     )
