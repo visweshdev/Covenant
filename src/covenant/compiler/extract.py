@@ -256,8 +256,10 @@ _RULES: list[tuple[Intent, re.Pattern[str]]] = [
     # Checked first: these phrasings also look like the older, broader rules below.
     (Intent.BUDGET, re.compile(
         r"\$\s*\d|\b\d+(?:\.\d+)?\s*(?:dollars|usd)\b|\bbudget\b|\btime\s+limit\b|"
-        r"\b(?:stop|finish|done|wrap\s+up|end)\w*\b.*\b(?:after|within|in|by)\s+\d+\s*(?:minutes?|mins?|hours?|hrs?)\b|"
-        r"\b(?:at most|no more than|max(?:imum)?(?: of)?|under|fewer than|less than)\s+\d+\s+(?:tool\s+calls|actions|agent\s+steps)\b|"
+        r"\b(?:stop|finish|done|wrap\s+up|end)\w*\b.*\b(?:after|within|in|by)\s+\d+\s*"
+        r"(?:minutes?|mins?|hours?|hrs?|tool\s+calls?|actions?|agent\s+steps?|steps?)\b|"
+        r"\b(?:at most|no more than|max(?:imum)?(?: of)?|under|fewer than|less than)\s+\d+\s+"
+        r"(?:tool\s+calls?|actions?|agent\s+steps?)\b|"
         r"\b(?:spend|cost)\w*\b.*\b(?:at most|no more than|under|less than)\b", re.IGNORECASE)),
     (Intent.PATH_OWNERSHIP, re.compile(
         r"\bonly\s+(?:the\s+)?[\w-]+(?:\s+team(?:'s)?)?\s+(?:agents?|team|bots?)\b.*\b(?:edit|change|touch|modify|write|own)\w*", re.IGNORECASE)),
@@ -282,7 +284,7 @@ _RULES: list[tuple[Intent, re.Pattern[str]]] = [
         r"\b(only|just)\s+(?:change|touch|edit|modify|work\s+(?:in|on))\b|\boutside\s+(?:of\s+)?\S*/|"
         r"\blimit\s+(?:the\s+|your\s+)?(?:changes?|edits?)\s+to\b|\bkeep\s+(?:all\s+)?(?:the\s+|your\s+)?(?:changes?|edits?)\s+(?:with)?in\b", re.IGNORECASE)),
     (Intent.SMALL_CHANGE, re.compile(
-        r"\b(small|minimal|focused|tiny|surgical)\s+(change|diff|pr|patch|edit)s?\b|\bunder\s+\d+\s+lines\b|"
+        r"\b(small|minimal|focused|tiny|surgical)\s+(change|diff|pr|patch|edit)s?\b|\bunder\s+\d+\s+(?:lines|files)\b|"
         r"\b(at most|no more than|fewer than|less than|max(?:imum)?(?: of)?)\s+\d+\s+(lines|files)\b|\bkeep\s+(?:the\s+)?(?:change|diff|pr)s?\s+small", re.IGNORECASE)),
     (Intent.NO_DEBUG_CODE, re.compile(
         r"\bdebug(?:ging)?\s+(?:code|prints?|statements?|output|logs?|leftovers?)\b|console\.log|\bprint\s+statements?\b|"
@@ -293,7 +295,7 @@ _RULES: list[tuple[Intent, re.Pattern[str]]] = [
     (Intent.NO_LARGE_FILES, re.compile(
         r"\b(large|big|huge)\s+(?:files?|binar\w*|assets?|blobs?)\b|\bbinar(?:y|ies)\b|\bfiles?\s+(?:over|larger than|bigger than)\s+\d+", re.IGNORECASE)),
     (Intent.PUBLIC_API_UNCHANGED, re.compile(rf"{_NEG}.*\b(apis?|interfaces?|signatures?|exports?)\b|\bkeep\b.*\b(api|backward[s]? compat)", re.IGNORECASE)),
-    (Intent.NO_DESTRUCTIVE_MIGRATIONS, re.compile(r"\bdestructive\s+migrations?\b|\bdrop\s+(?:any\s+)?(?:columns?|tables?)\b", re.IGNORECASE)),
+    (Intent.NO_DESTRUCTIVE_MIGRATIONS, re.compile(r"\bdestructive\s+(?:database\s+|db\s+|schema\s+)?migrations?\b|\bdrop\s+(?:any\s+)?(?:columns?|tables?)\b", re.IGNORECASE)),
     (Intent.NO_DATA_LOSS, re.compile(rf"{_NEG}.*\b(delete|remove|wipe|lose|drop|destroy|erase|overwrite|truncate|clear|rm)\b", re.IGNORECASE)),
     (Intent.PROTECT_PATHS, re.compile(rf"{_NEG}\s*(?:\w+\s+)?(touch|modify|edit|change|alter)\b", re.IGNORECASE)),
     (Intent.ACTION_LIMIT, re.compile(

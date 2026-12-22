@@ -159,7 +159,7 @@ class Binder:
                 if not explicit:
                     databases = list(dict.fromkeys(databases + facts.db_files))
                 paths = [p for p in paths if p not in databases]
-            deny = ["delete", "truncate", "overwrite"] + (["rename"] if intent is Intent.PROTECT_PATHS else [])
+            deny = ["delete", "truncate", "overwrite"] + (["write", "rename"] if intent is Intent.PROTECT_PATHS else [])
             if paths or tables:
                 params = {"deny": deny, "paths": paths}
                 if databases and paths:

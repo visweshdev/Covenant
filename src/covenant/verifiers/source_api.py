@@ -416,6 +416,43 @@ def _rust_module(rel: str) -> str:
 HIDDEN = re.compile(r"#\[doc\s*\(\s*hidden\s*\)\]")
 
 
+def _rust_tuple_struct_rest(rest: str) -> str:
+    """For Rust tuple structs `pub struct Foo<T>(...)`, keep only `pub` fields in the public signature.
+
+    Private tuple fields (like `pub struct Route<E>(Arc<Inner>)`) are opaque implementation details;
+    changing them without changing `pub` fields is not a public API break.
+    """
+    depth = 0
+    open_idx = -1
+    for i, ch in enumerate(rest):
+        if ch == "<":
+            depth += 1
+        elif ch == ">" and depth > 0:
+            depth -= 1
+        elif ch == "(" and depth == 0:
+            open_idx = i
+            break
+    if open_idx < 0:
+        return norm(rest)
+    prefix = rest[:open_idx]
+    if re.search(r"\bwhere\b", prefix):
+        return norm(rest)
+    inner, end = _paren_group(rest, open_idx)
+    suffix = rest[end:]
+    fields = split_top(inner)
+    visible: list[str] = []
+    has_pub = False
+    for raw_field in fields:
+        cleaned = re.sub(r"^(?:#\[[^\]]*\]\s*)+", "", raw_field.strip())
+        if re.match(r"pub\s+(?!\()", cleaned):
+            has_pub = True
+            visible.append(norm(cleaned))
+        else:
+            visible.append("_")
+    body_sig = f"({', '.join(visible)})" if has_pub else "(opaque)"
+    return norm(f"{prefix}{body_sig} {suffix}")
+
+
 def rust_surface(files: Files) -> dict[str, str]:
     out: dict[str, str] = {}
     pub = re.compile(r"^(?:#\[[^\]]*\]\s*)*pub\s+(?!\()")
@@ -444,7 +481,8 @@ def rust_surface(files: Files) -> dict[str, str]:
             if m:
                 kind, name, rest = m.groups()
                 key = f"{module}::{name}"
-                out[key] = f"{kind} {norm(rest)}".strip()
+                sig_rest = _rust_tuple_struct_rest(rest) if (kind == "struct" and body is None) else norm(rest)
+                out[key] = f"{kind} {sig_rest}".strip()
                 if body is None:
                     continue
                 if kind in ("struct", "union"):
