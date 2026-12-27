@@ -45,7 +45,7 @@ def test_state_corrupted_json_falls_back_cleanly(tmp_path: Path) -> None:
     state_file.write_text("{corrupt json", encoding="utf-8")
 
     state = updater.load_state(tmp_path)
-    assert state["auto_update"] is True
+    assert state["auto_update"] is False
     assert state["last_checked_at"] == 0.0
     assert state["latest_version"] is None
     assert state["pending_notice"] is None
@@ -175,6 +175,7 @@ def test_run_background_update_auto_upgrades_and_records_notice(tmp_path: Path) 
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
+    updater.set_auto_update(True, tmp_path)
     rc = updater.run_background_update(
         current_version="0.1.3",
         home=tmp_path,
@@ -202,8 +203,7 @@ def test_run_background_update_skips_when_auto_off_or_offline_or_ahead(tmp_path:
         calls.append(cmd)
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-    # Auto-update off: records latest_version, does not run upgrade.
-    updater.set_auto_update(False, tmp_path)
+    # Auto-update is off by default: records latest_version, does not run upgrade.
     rc = updater.run_background_update(
         current_version="0.1.3",
         home=tmp_path,
@@ -494,6 +494,8 @@ def test_select_latest_stable_does_not_fallback_to_yanked_info_version() -> None
 
 
 def test_run_background_update_preserves_concurrent_auto_off(tmp_path: Path) -> None:
+    updater.set_auto_update(True, tmp_path)
+
     def fake_runner(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         # Simulate user running `covenant update --auto off` while background upgrade runs.
         updater.set_auto_update(False, tmp_path)

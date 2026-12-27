@@ -74,16 +74,16 @@ rather not commit the Claude Code hook settings.
 </details>
 
 <details>
-<summary><b>How do automatic updates work, and how do I disable them?</b></summary>
+<summary><b>How do updates work, and how do I enable or disable auto-updates?</b></summary>
 
 Interactive CLI commands check PyPI (`covenant-agents`) at most once every 6 hours from a
-detached background worker and silently upgrade `pipx`, `uv tool`, virtualenv, and writable
-`pip` installs to the latest **stable** release (pre-releases and yanked versions are ignored).
-On your next terminal command, Covenant prints a one-line notice to `stderr` (never `stdout`).
-Agent hooks, Git hooks, MCP, CI, sandboxes, editable source checkouts, and externally managed
-system Pythons never auto-update. Run `covenant update --auto off` to switch to notify-only
-mode, `covenant update` to upgrade on demand, or set `COVENANT_NO_UPDATE=1` to disable checks
-completely.
+detached background worker and print a one-line notice to `stderr` (never `stdout`) when a newer
+**stable** release is available (pre-releases and yanked versions are ignored). Automatic
+background upgrades are **off by default** — run `covenant update` to upgrade on demand, run
+`covenant update --auto on` (or set `COVENANT_AUTO_UPDATE=1`) to opt into background upgrades for
+`pipx`, `uv tool`, virtualenv, and writable `pip` installs, or set `COVENANT_NO_UPDATE=1` to
+disable update checks completely. Agent hooks, Git hooks, MCP, CI, sandboxes, editable source
+checkouts, and externally managed system Pythons never auto-update.
 </details>
 
 ## Troubleshooting

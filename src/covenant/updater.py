@@ -1,4 +1,4 @@
-"""Silent background self-updater and update notices for Covenant.
+"""Opt-in background self-updater and update notices for Covenant.
 
 Checks PyPI (`covenant-agents`) at most once every 6 hours from a detached
 background worker spawned by interactive CLI commands. Never runs inside agent
@@ -164,7 +164,7 @@ def _lock_path(home: Path | None = None) -> Path:
 
 def _default_state() -> dict[str, Any]:
     return {
-        "auto_update": True,
+        "auto_update": False,
         "last_checked_at": 0.0,
         "latest_version": None,
         "notified_available": None,
@@ -401,7 +401,7 @@ def auto_update_enabled(state: dict[str, Any], env: Mapping[str, str] | None = N
             return False
         if _truthy(override):
             return True
-    return bool(state.get("auto_update", True))
+    return bool(state.get("auto_update", False))
 
 
 def check_interval_seconds(env: Mapping[str, str] | None = None) -> float:

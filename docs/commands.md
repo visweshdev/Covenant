@@ -113,7 +113,7 @@ agent command's exit status after a successful launch. Inspect the report produc
 | `COVENANT_SNAPSHOTS` | `0` turns restore points off |
 | `COVENANT_NO_DAEMON` | Set to run every hook in a fresh Python instead of the daemon |
 | `COVENANT_NO_UPDATE` | `1` disables background update checks, auto-updates, and update notices |
-| `COVENANT_AUTO_UPDATE` | `0` disables silent background upgrades while still showing update notices |
+| `COVENANT_AUTO_UPDATE` | `1` opts into background upgrades (`0` disables them; off by default) |
 | `COVENANT_UPDATE_INTERVAL_SECONDS` | Override the 6-hour (`21600`) interval between background PyPI update checks |
 | `COVENANT_UPDATE_URL` | Override the PyPI JSON endpoint used for update checks (primarily for testing) |
 | `COVENANT_SLACK_WEBHOOK`, `COVENANT_ALERT_WEBHOOK`, `COVENANT_ALERT_EMAIL` | Where alerts go |

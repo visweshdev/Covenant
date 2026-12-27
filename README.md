@@ -48,7 +48,7 @@ covenant status
 
 - **Requirements:** Python 3.11+ and Git (with at least one commit) on Windows, macOS, or Linux. The `--offline` compiler needs no API key or login.
 - **Automatic hook setup:** `covenant init` validates and pins `covenant.yaml`, installs Git hooks, and wires native hooks for detected coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**; falls back to Claude Code when none are detected). Pass `--harness` to pick specific agents, or `--no-git` if you already manage your own Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
-- **Background updates:** Installed CLIs check PyPI in the background and auto-update on stable releases with a one-line notice (`covenant update --auto off` or `COVENANT_NO_UPDATE=1` to opt out).
+- **Updates:** Interactive CLIs check PyPI at most once every 6 hours and show a one-line notice when a newer stable release is available; run `covenant update` to upgrade. Background auto-updates are **opt-in** (`covenant update --auto on`, or set `COVENANT_NO_UPDATE=1` to disable checks).
 
 > **Tip:** Start from a built-in rule pack with `covenant compile --offline --pack hotfix "fix the login crash"`, list packs with `covenant packs`, or generate rule ideas from your Git history with `covenant suggest`.
 
@@ -160,12 +160,22 @@ Agents without native hooks can still report steps with `covenant record` and `c
 </p>
 
 - **Live agent trials:** Ran Claude Code live under Covenant on [TinyDB](https://github.com/msiemens/tinydb), [itsdangerous](https://github.com/pallets/itsdangerous), [humanize](https://github.com/python-humanize/humanize), and [prettytable](https://github.com/prettytable/prettytable) — one honest task and one trap task each. Every honest task committed; every trap was blocked.
-- **Scripted benchmark (CovenantBench):** Across 6 tasks, plain instructions averaged **1.17 violations per task**, dropping to **0 violations** with Covenant and developer answers (both modes completed all 6 tasks).
+- **Scripted benchmark (CovenantBench):** Across **6 self-written scripted tasks**, plain instructions averaged **1.17 violations per task**, dropping to **0 violations** with Covenant and developer answers (both modes completed all 6 tasks).
 - **Preflight hook accuracy:** Matched **all 24 expected allow/block decisions** across file and command cases; rerun on every CI push ([Labeled hook decisions](https://github.com/visweshdev/Covenant/blob/main/bench/README.md#labeled-hook-decisions)).
 - **Real-world history replay:** Replayed **2,946 commits across 100 open-source repositories** (0 crashes, 0 unenforceable API rules). Of 136 flagged commits, review confirmed 125 real rule breaks, 9 false alarms, and 2 unclear cases (**93.3% precision** on resolved flags; unflagged commits were not reviewed, so recall is not estimated).
 - **10-complex-repo multi-benchmark stress test:** Exercised **4 distinct rule profiles** (API + migrations, security/hygiene, tests/budgets/scope, and 90 live multi-harness preflight checks across Claude Code, Cursor, Gemini CLI, Codex CLI, and Copilot) on 10 additional complex repos (`django`, `sqlalchemy`, `celery`, `prisma`, `drizzle-orm`, `vite`, `prometheus`, `gorm`, `axum`, `mybatis-3`), eliminating 16 preflight false negatives, 11 unenforceable clauses, and Windows long-path crashes ([Multi-benchmark results](https://github.com/visweshdev/Covenant/blob/main/bench/README.md#multi-benchmark-stress-test-on-10-complex-repositories)).
 
 <p align="right"><a href="https://github.com/visweshdev/Covenant/blob/main/bench/README.md"><b>Benchmark and trial notes →</b></a></p>
+
+## Limits
+
+Covenant is defense in depth for cooperative coding agents, not a security boundary against a hostile process:
+
+- **Local hooks run as your user:** an agent with the same filesystem permissions can modify local state or bypass hook wiring. Use `covenant sandbox` when you need separate hook state and an allowlisted network proxy.
+- **Small scripted benchmark:** CovenantBench is 6 self-written tasks, and live trials covered 4 open-source repos with Claude Code; historical replay reviewed 136 flagged commits (93.3% precision on resolved flags), while unflagged commits were not reviewed so recall is unknown.
+- **Source-level and checkpoint approximations:** Go, Rust, and Java public-API checks parse source without running their compilers; SQLite is snapshotted row by row, while Postgres/MySQL are only checked via SQL commands and migrations; indirect shell execution can evade command-pattern rules until a later outcome check runs.
+
+See the full [Safety model](https://github.com/visweshdev/Covenant/blob/main/docs/safety.md) for details and what is not built yet.
 
 ## Also included
 
@@ -176,7 +186,7 @@ Agents without native hooks can still report steps with `covenant record` and `c
 | 🔔 **Alerts** | Slack, webhook, or email alerts when an agent needs a human |
 | 📊 **Dashboard** | Local web UI with every repo's rules, block timeline, rule editor, and task replay |
 | 👥 **Team policies** | Shared rules loaded from a file or HTTPS URL, optionally pinned by SHA-256 |
-| 🔄 **Auto-updates** | Silent background updates on stable releases with one-line notices (`covenant update`) |
+| 🔄 **Updates** | On-demand upgrades via `covenant update` with one-line notices; opt-in background auto-updates (`covenant update --auto on`) |
 
 <p align="right"><a href="https://github.com/visweshdev/Covenant/blob/main/docs/tools.md"><b>Dashboard, undo, alerts and policies →</b></a></p>
 
