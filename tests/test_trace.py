@@ -59,7 +59,7 @@ def test_bad_formulas(bad):
         parse_formula(bad)
 
 
-# ----- bounded and counting operators ----------------------------------------
+# bounded and counting operators
 
 E, T, C = Edit(path="a"), PASS, Commit()
 

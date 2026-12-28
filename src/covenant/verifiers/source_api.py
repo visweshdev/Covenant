@@ -141,7 +141,7 @@ def baseline_files(repo: Path, ref: str, language: str, roots: list[str]) -> Fil
     return out
 
 
-# ----- lexical helpers ------------------------------------------------------------------
+# lexical helpers
 
 
 def strip_comments(src: str, language: str) -> str:
@@ -242,7 +242,7 @@ def _paren_group(text: str, open_at: int) -> tuple[str, int]:
     return text[open_at + 1 :], len(text)
 
 
-# ----- Go -------------------------------------------------------------------------------
+# Go
 
 
 def _go_param_types(params: str) -> list[str]:
@@ -351,7 +351,7 @@ def _go_surface(files: Files) -> dict[str, str]:
     return out
 
 
-# ----- Rust -----------------------------------------------------------------------------
+# Rust
 
 
 def _rust_params(params: str) -> str:
@@ -512,7 +512,7 @@ def rust_surface(files: Files) -> dict[str, str]:
     return out
 
 
-# ----- Java -----------------------------------------------------------------------------
+# Java
 
 _JAVA_TYPE = re.compile(r"\b(class|interface|enum|record|@interface)\s+(\w+)")
 _JAVA_MODS = {"public", "protected", "private", "static", "final", "abstract", "default", "synchronized", "native", "strictfp", "transient", "volatile", "sealed", "non-sealed"}
@@ -581,7 +581,7 @@ def java_surface(files: Files) -> dict[str, str]:
     return out
 
 
-# ----- where an item lives ---------------------------------------------------------------
+# where an item lives
 
 
 def _names(symbol: str, language: str) -> tuple[str, list[str]]:

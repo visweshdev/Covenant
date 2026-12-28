@@ -124,7 +124,7 @@ def find_ts_entries(root: Path) -> list[str]:
         return []
     try:
         return ts_api_surface.detect_entries(root)
-    except Exception:  # noqa: BLE001 — unreadable/malformed TS config falls back to no TS entries
+    except Exception:  # noqa: BLE001 - unreadable/malformed TS config falls back to no TS entries
         return []
 
 

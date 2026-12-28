@@ -114,7 +114,7 @@ def run_ci(repo: Path, covenant_path: Path, base: str | None = None, run_test_co
             continue
         try:
             result.reports += verifier(clause, repo, base_sha)
-        except Exception as exc:  # noqa: BLE001 — fail closed on verifier error in CI
+        except Exception as exc:  # noqa: BLE001 - fail closed on verifier error in CI
             result.reports.append(ViolationReport.for_clause(
                 clause, {"error": f"{type(exc).__name__}: {exc}"}, hints=["The verifier could not run in CI"]))
 

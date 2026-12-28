@@ -233,7 +233,7 @@ def run_hook(stdin_text: str, repo: Path | None, state_dir: str | None, covenant
     return run_harness_hook("claude", stdin_text, repo, state_dir, covenant)
 
 
-# ----- installation ----------------------------------------------------------
+# installation
 
 
 def claude_version() -> tuple[int, ...] | None:

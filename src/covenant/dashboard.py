@@ -107,7 +107,7 @@ def workspace_detail(workspace_id: str) -> dict[str, Any] | None:
     return data
 
 
-# ----- history: past sessions, replayed step by step ---------------------------------------
+# history: past sessions, replayed step by step
 
 def _session_folder(workspace_id: str, session_id: str) -> Path | None:
     if not _ID.match(workspace_id) or not (session_id == "current" or _ID.match(session_id)):
@@ -174,7 +174,7 @@ def timeline(workspace_id: str, session_id: str) -> dict[str, Any] | None:
     return {"id": session_id, "started_at": session.get("started_at"), "steps": steps, "rules": rules}
 
 
-# ----- editing ---------------------------------------------------------------------------
+# editing
 
 MAX_BODY = 1_000_000
 
@@ -355,7 +355,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(detail)
             else:
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
-        except Exception as exc:  # noqa: BLE001 — report, keep serving
+        except Exception as exc:  # noqa: BLE001 - report, keep serving
             self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _write_ok(self) -> str | None:
@@ -404,7 +404,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._json({"error": "not found"}, HTTPStatus.NOT_FOUND)
             else:
                 self._json(result)
-        except Exception as exc:  # noqa: BLE001 — report, keep serving
+        except Exception as exc:  # noqa: BLE001 - report, keep serving
             self._json({"error": f"{type(exc).__name__}: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def do_PUT(self) -> None:

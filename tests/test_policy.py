@@ -148,7 +148,7 @@ def test_compile_keeps_extends(team_repo):
     assert Covenant.load(team_repo / "covenant.yaml").extends == ["policies/team.yaml"]
 
 
-# ----- policies from a URL ---------------------------------------------------------------
+# policies from a URL
 
 URL_POLICY = """policy:
   name: org

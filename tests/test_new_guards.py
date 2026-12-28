@@ -20,7 +20,7 @@ def clause(checker, kind=ClauseKind.EFFECT_PROHIBITION, **params):
     return Clause(id="C1", kind=kind, source_span="rule", checker=checker, params=params)
 
 
-# ----- destructive SQL -------------------------------------------------------------------
+# destructive SQL
 
 @pytest.mark.parametrize("command", [
     'psql -c "DROP TABLE users"',
@@ -62,7 +62,7 @@ def test_command_guard_refuses_destructive_sql_and_database_tools():
     assert command_guard.check_tool(c, "mcp__postgres__query", {"sql": "select 1"}) == []
 
 
-# ----- network allowlist -----------------------------------------------------------------
+# network allowlist
 
 def test_network_allowlist():
     allowed = ["pypi.org", "files.pythonhosted.org", "github.com"]
@@ -94,7 +94,7 @@ def test_allow_hosts_in_command_guard_and_web_tools():
     assert command_guard.check_tool(no_net, "WebFetch", {"url": "https://github.com"})
 
 
-# ----- ownership -------------------------------------------------------------------------
+# ownership
 
 def test_path_owner():
     c = clause("path_owner", ClauseKind.SEMANTIC_INVARIANT, owners={"billing/**": ["payments"]})
@@ -130,7 +130,7 @@ def test_ownership_in_the_hook_and_at_commit(mylib_repo):
     assert not any(r.checker == "path_owner" for r in rt.preview().reports)
 
 
-# ----- budget ----------------------------------------------------------------------------
+# budget
 
 def test_budget_time_actions_and_cost(tmp_path):
     started = (datetime.now(UTC) - timedelta(minutes=30)).isoformat()
@@ -163,7 +163,7 @@ def test_budget_validation(mylib_repo):
     assert any("needs max_minutes" in i.message for i in validate(cov, mylib_repo))
 
 
-# ----- compiler and packs ----------------------------------------------------------------
+# compiler and packs
 
 @pytest.mark.parametrize("instruction, checker, params", [
     ("Fix it. Only reach pypi.org and github.com", "command_guard", {"deny": ["network"], "allow_hosts": ["pypi.org", "github.com"]}),

@@ -27,7 +27,7 @@ def repo(tmp_path):
     return r
 
 
-# ----- schema_guard ----------------------------------------------------------------------
+# schema_guard
 
 
 def test_safe_migration_passes(repo):
@@ -54,7 +54,7 @@ def test_allow_list_and_old_migrations(repo):
     assert schema_guard.verify(clause("schema_guard", dirs=["alembic/versions"]), repo) == []
 
 
-# ----- dependency_diff -------------------------------------------------------------------
+# dependency_diff
 
 
 def _bump(repo, name, version):
@@ -95,7 +95,7 @@ def test_no_new_dependencies_ignores_indirect_lockfile_entries(repo):
     assert (r.evidence["symbol"], r.evidence["change"]) == ("lodash", "added")
 
 
-# ----- the compiler binds to them --------------------------------------------------------
+# the compiler binds to them
 
 
 def test_compiler_binds_new_checkers(repo):

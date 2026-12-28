@@ -151,6 +151,6 @@ def run_harness_hook(
         if runtime is None:
             return {}, 0
         return handle_payload(harness, runtime, payload)
-    except Exception as exc:  # noqa: BLE001 — fail closed where it matters
+    except Exception as exc:  # noqa: BLE001 - fail closed where it matters
         message = f"Covenant hook error ({type(exc).__name__}: {exc})."
         return adapter.fail_closed_response(event_name, message)

@@ -119,7 +119,7 @@ def main(argv: list[str]) -> int:
     if opts.get("daemon-file"):
         try:
             asked = ask_daemon(opts["daemon-file"], body, harness=harness)
-        except Exception:  # noqa: BLE001 — never skip a check because of the shortcut; take the full path below
+        except Exception:  # noqa: BLE001 - never skip a check because of the shortcut; take the full path below
             asked = None
         if asked is not None:
             reply, exit_code = asked

@@ -201,7 +201,7 @@ def _report(clause: Clause, hint: str, **evidence) -> ViolationReport:
     return ViolationReport.for_clause(clause, evidence, hints=[hint])
 
 
-# ----- scope_guard -------------------------------------------------------------------------
+# scope_guard
 
 
 def scope_guard(clause: Clause, repo: Path, baseline: str | None = None) -> list[ViolationReport]:
@@ -228,7 +228,7 @@ def scope_allows(clause: Clause, rel_path: str) -> bool:
     return any(compile_glob(g).fullmatch(rel_path) for g in clause.params.get("allow", ["**"]))
 
 
-# ----- secret_scan -------------------------------------------------------------------------
+# secret_scan
 
 SECRETS: list[tuple[str, re.Pattern[str]]] = [(name, re.compile(rx)) for name, rx in [
     ("Anthropic API key", r"sk-ant-[A-Za-z0-9_\-]{20,}"),
@@ -320,7 +320,7 @@ def secret_scan(clause: Clause, repo: Path, baseline: str | None = None) -> list
     return reports
 
 
-# ----- test_guard --------------------------------------------------------------------------
+# test_guard
 
 TEST_FILES = ["tests/**", "test/**", "**/tests/**", "**/test/**", "**/__tests__/**", "**/test_*.py", "**/*_test.py",
               "**/*_test.go", "**/*.test.*", "**/*.spec.*", "**/*Test.java", "**/*Tests.java", "**/*Test.kt"]
@@ -477,7 +477,7 @@ def test_guard(clause: Clause, repo: Path, baseline: str | None = None) -> list[
     return reports
 
 
-# ----- diff_budget -------------------------------------------------------------------------
+# diff_budget
 
 
 def diff_budget(clause: Clause, repo: Path, baseline: str | None = None) -> list[ViolationReport]:
@@ -495,7 +495,7 @@ def diff_budget(clause: Clause, repo: Path, baseline: str | None = None) -> list
     return reports
 
 
-# ----- line patterns: debug code and suppressions --------------------------------------------
+# line patterns: debug code and suppressions
 
 _DEBUG: list[tuple[str, re.Pattern[str]]] = [(exts, re.compile(rx)) for exts, rx in [
     (".py", r"\bbreakpoint\(\)|\b(?:i?pdb|pudb)\.set_trace\(|^\s*import\s+(?:i?pdb|pudb)\b"),
@@ -670,7 +670,7 @@ def _suppressed_code(line: str) -> str:
     return " ".join((code or line).split())
 
 
-# ----- large_files -------------------------------------------------------------------------
+# large_files
 
 
 def large_files(clause: Clause, repo: Path, baseline: str | None = None) -> list[ViolationReport]:

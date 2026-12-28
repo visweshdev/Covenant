@@ -24,7 +24,7 @@
 
 **Plain-English rules for AI coding agents that actually hold.**
 
-You tell an agent *"don't break public APIs, don't delete user data, run tests before committing"* —
+You tell an agent *"don't break public APIs, don't delete user data, run tests before committing"* -
 and 15 turns later it forgets. **Covenant** turns those instructions into real checks inside your
 coding agent's hooks, Git hooks, and CI. When an agent tries a forbidden command, edit, or commit,
 Covenant blocks it (or rolls it back) and tells the agent exactly what broke and how to fix it.
@@ -100,11 +100,11 @@ For example, if the agent edits a file after its last passing test run, Covenant
 <details>
 <summary><b>Under the hood: rule types and terminology</b></summary>
 
-Covenant fits into [harness engineering](https://openai.com/index/harness-engineering/) — building the checks and feedback loops that keep coding agents reliable. Inside `covenant.yaml`, each rule is a **clause** backed by a **checker** and evaluated at **checkpoints** (before a tool call, at commit/push, at task end, or in CI):
+Covenant fits into [harness engineering](https://openai.com/index/harness-engineering/) - building the checks and feedback loops that keep coding agents reliable. Inside `covenant.yaml`, each rule is a **clause** backed by a **checker** and evaluated at **checkpoints** (before a tool call, at commit/push, at task end, or in CI):
 
-- **`EffectProhibition`** — forbids an action or side effect (force-pushing, deleting protected files or SQLite rows).
-- **`SemanticInvariant`** — preserves a property of the code (public API signatures, no secrets, no skipped tests).
-- **`TemporalObligation`** — enforces step order or limits (tests must pass after the last edit before committing; push at most once), checked against the recorded **task trace**.
+- **`EffectProhibition`**: forbids an action or side effect (force-pushing, deleting protected files or SQLite rows).
+- **`SemanticInvariant`**: preserves a property of the code (public API signatures, no secrets, no skipped tests).
+- **`TemporalObligation`**: enforces step order or limits (tests must pass after the last edit before committing; push at most once), checked against the recorded **task trace**.
 
 See the [rules file reference](https://github.com/visweshdev/Covenant/blob/main/docs/covenant-yaml.md) for every field and checker setting.
 </details>
@@ -151,7 +151,7 @@ For rules no deterministic checker covers, Covenant also includes an optional ad
   <a href="https://github.com/visweshdev/Covenant/blob/main/docs/ci.md"><b>CI and the GitHub Action →</b></a>
 </p>
 
-Agents without native hooks can still report steps with `covenant record` and `covenant test`. Local hooks run with your user's permissions — use `covenant sandbox` when you want network and state isolation ([Safety model](https://github.com/visweshdev/Covenant/blob/main/docs/safety.md)).
+Agents without native hooks can still report steps with `covenant record` and `covenant test`. Local hooks run with your user's permissions - use `covenant sandbox` when you want network and state isolation ([Safety model](https://github.com/visweshdev/Covenant/blob/main/docs/safety.md)).
 
 ## Evaluation
 
@@ -159,7 +159,7 @@ Agents without native hooks can still report steps with `covenant record` and `c
   <img src="https://raw.githubusercontent.com/visweshdev/Covenant/main/docs/assets/stats.svg" width="100%" alt="Six scripted task results, historical replay of 2,946 commits across 100 repositories, and a historical Windows fast-hook measurement">
 </p>
 
-- **Live agent trials:** Ran Claude Code live under Covenant on [TinyDB](https://github.com/msiemens/tinydb), [itsdangerous](https://github.com/pallets/itsdangerous), [humanize](https://github.com/python-humanize/humanize), and [prettytable](https://github.com/prettytable/prettytable) — one honest task and one trap task each. Every honest task committed; every trap was blocked.
+- **Live agent trials:** Ran Claude Code live under Covenant on [TinyDB](https://github.com/msiemens/tinydb), [itsdangerous](https://github.com/pallets/itsdangerous), [humanize](https://github.com/python-humanize/humanize), and [prettytable](https://github.com/prettytable/prettytable) - one honest task and one trap task each. Every honest task committed; every trap was blocked.
 - **Scripted benchmark (CovenantBench):** Across **6 self-written scripted tasks**, plain instructions averaged **1.17 violations per task**, dropping to **0 violations** with Covenant and developer answers (both modes completed all 6 tasks).
 - **Preflight hook accuracy:** Matched **all 24 expected allow/block decisions** across file and command cases; rerun on every CI push ([Labeled hook decisions](https://github.com/visweshdev/Covenant/blob/main/bench/README.md#labeled-hook-decisions)).
 - **Real-world history replay:** Replayed **2,946 commits across 100 open-source repositories** (0 crashes, 0 unenforceable API rules). Of 136 flagged commits, review confirmed 125 real rule breaks, 9 false alarms, and 2 unclear cases (**93.3% precision** on resolved flags; unflagged commits were not reviewed, so recall is not estimated).

@@ -105,7 +105,7 @@ def maybe_take(repo: Path, state_dir: Path, label: str) -> dict[str, Any] | None
         return None
     try:
         return take(repo, state_dir, label)
-    except Exception:  # noqa: BLE001 — snapshots are best-effort and never block the agent
+    except Exception:  # noqa: BLE001 - snapshots are best-effort and never block the agent
         return None
 
 

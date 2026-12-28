@@ -113,11 +113,11 @@ def replay_repo(url: str, work: Path, commits: int = 30, depth: int = 150, instr
                 entry["seconds"] = round(time.time() - t0, 2)
                 entry["reports"] = [{"clause": r.violation, "checker": r.checker, "evidence": _short(r.evidence, 600)}
                                     for r in ci.reports]
-            except Exception as exc:  # noqa: BLE001 — one bad commit shouldn't lose the repo
+            except Exception as exc:  # noqa: BLE001 - one bad commit shouldn't lose the repo
                 entry["error"] = f"{type(exc).__name__}: {exc}"[:500]
                 entry["trace"] = traceback.format_exc()[-1500:]
             out["commits"].append(entry)
-    except Exception as exc:  # noqa: BLE001 — isolate per-repo replay failures
+    except Exception as exc:  # noqa: BLE001 - isolate per-repo replay failures
         out["error"] = f"{type(exc).__name__}: {exc}"[:800]
         out["trace"] = traceback.format_exc()[-2000:]
     out["seconds"] = round(time.time() - started, 1)

@@ -132,7 +132,7 @@ def test_grounding_reads_ci_and_models(tmp_path):
     assert [p.name for p in facts.python_packages] == ["app"]
 
 
-# ----- the Claude extractor, with a stand-in client -------------------------------------
+# the Claude extractor, with a stand-in client
 
 
 class FakeMessages:
@@ -311,7 +311,7 @@ def test_answering_the_test_command_question_replaces_the_guess(tmp_path):
     assert not [a for a in clause.assumptions if a.startswith("tests = ")]
 
 
-# ----- the Claude Code extractor, with a stand-in for `claude -p` ------------------------
+# the Claude Code extractor, with a stand-in for `claude -p`
 
 
 def fake_claude(payload, returncode=0, record=None):

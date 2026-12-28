@@ -133,7 +133,7 @@ class LLMExtractor:
             raise CompileError(f"The model's extraction did not match the schema: {exc}") from exc
 
 
-# ----- Claude through the Claude Code CLI (uses its login, no API key) --------
+# Claude through the Claude Code CLI (uses its login, no API key)
 
 _CMD_UNSAFE = set('&|<>^%"\n')  # characters a Windows .cmd shim may mangle in an argument
 
@@ -240,7 +240,7 @@ def choose_extractor(backend: str = "auto", model: str | None = None, env: Any =
     return StructuredLLMExtractor(backend=resolved, model=model)
 
 
-# ----- offline extractor -----------------------------------------------------
+# offline extractor
 
 _NEG = r"(?:don'?t|do not|never|must not|mustn'?t|shouldn'?t|without|avoid|no|not)\b"
 _SPLIT = re.compile(

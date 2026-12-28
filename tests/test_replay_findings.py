@@ -331,7 +331,7 @@ def test_skip_on_a_new_test_class(repo):
     assert dg.test_guard(clause("test_guard"), repo) == []
 
 
-# ----- Batch 2 replay (50 more real repositories) ------------------------------------------
+# Batch 2 replay (50 more real repositories)
 
 
 # alembic, pyyaml, urllib3, kombu, sqlmodel: package discovery for declared names, lib/, and src-layout.

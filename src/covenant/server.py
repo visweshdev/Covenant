@@ -137,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.OK, {"allowed": decision.allowed, "message": "\n".join(lines)})
             else:
                 self._send(HTTPStatus.NOT_FOUND, {"error": "not found"})
-        except Exception as exc:  # noqa: BLE001 — fail closed HTTP hook boundary
+        except Exception as exc:  # noqa: BLE001 - fail closed HTTP hook boundary
             # Fail closed: Claude Code treats a non-2xx response as a hook failure, and the git
             # hook script refuses the commit when the server can't answer.
             self._send(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(exc).__name__}: {exc}"})

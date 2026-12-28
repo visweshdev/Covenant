@@ -164,7 +164,7 @@ def send(repo: Path, state_dir: Path, event: str, reports: list[Any], cfg: dict[
         try:
             run()
             done.append(name)
-        except Exception as exc:  # noqa: BLE001 — an alert must never break a check
+        except Exception as exc:  # noqa: BLE001 - an alert must never break a check
             errors.append(f"{name}: {type(exc).__name__}: {exc}")
     if errors:
         try:

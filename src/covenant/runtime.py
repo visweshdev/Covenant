@@ -154,7 +154,7 @@ class Runtime:
         self.semantic_clauses = covenant.enforced(ClauseKind.SEMANTIC_INVARIANT)
         self.sqlite_clauses = [c for c in self.semantic_clauses if c.checker == "sqlite_guard"]
 
-    # ----- state -------------------------------------------------------------
+    # state
 
     def _lock(self):
         return file_lock(self.state_dir / "lock")
@@ -339,7 +339,7 @@ class Runtime:
             raise ValueError(f"cannot resolve baseline {ref!r} in {self.repo_root}: {result.stderr.strip()}")
         return result.stdout.strip()
 
-    # ----- judging events ----------------------------------------------------
+    # judging events
 
     def record(self, event: Event, dry_run: bool = False) -> Decision:
         """Judge an event. Gated events (commit, push) are refused if anything blocks.
@@ -521,7 +521,7 @@ class Runtime:
             results.append((self.record(event), output))
         return results
 
-    # ----- helpers -----------------------------------------------------------
+    # helpers
 
     def _integrity_reports(self) -> list[ViolationReport]:
         problems: list[dict[str, Any]] = []
@@ -572,7 +572,7 @@ class Runtime:
             try:
                 reports += sqlite_guard.check(
                     clause, self.repo_root, self.state_dir, clause.on_violation is OnViolation.ROLLBACK, apply=apply)
-            except Exception as exc:  # noqa: BLE001 — fail closed
+            except Exception as exc:  # noqa: BLE001 - fail closed
                 reports.append(ViolationReport.for_clause(
                     clause, {"error": f"{type(exc).__name__}: {exc}"},
                     hints=["The database check could not run; fix the setup or ask the human"]))
@@ -628,7 +628,7 @@ class Runtime:
                                 for r in ownership.check_path(clause, p, self.agent)]
                 else:
                     reports += verifier(clause, self.repo_root, baselines.get(clause.id))
-            except Exception as exc:  # noqa: BLE001 — a verifier that cannot run fails closed
+            except Exception as exc:  # noqa: BLE001 - a verifier that cannot run fails closed
                 reports.append(
                     ViolationReport.for_clause(
                         clause,

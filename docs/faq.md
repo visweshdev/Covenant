@@ -79,7 +79,7 @@ rather not commit the Claude Code hook settings.
 Interactive CLI commands check PyPI (`covenant-agents`) at most once every 6 hours from a
 detached background worker and print a one-line notice to `stderr` (never `stdout`) when a newer
 **stable** release is available (pre-releases and yanked versions are ignored). Automatic
-background upgrades are **off by default** — run `covenant update` to upgrade on demand, run
+background upgrades are **off by default**: run `covenant update` to upgrade on demand, run
 `covenant update --auto on` (or set `COVENANT_AUTO_UPDATE=1`) to opt into background upgrades for
 `pipx`, `uv tool`, virtualenv, and writable `pip` installs, or set `COVENANT_NO_UPDATE=1` to
 disable update checks completely. Agent hooks, Git hooks, MCP, CI, sandboxes, editable source

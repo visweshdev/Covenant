@@ -313,7 +313,7 @@ def _ci(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
         try:
             done = github.post(result, repo)
             print(f"covenant: PR comments: {done}", file=sys.stderr)
-        except Exception as exc:  # noqa: BLE001 — commenting is a courtesy; the check result stands either way
+        except Exception as exc:  # noqa: BLE001 - commenting is a courtesy; the check result stands either way
             print(f"covenant: couldn't comment on the PR: {type(exc).__name__}: {exc}", file=sys.stderr)
     return 1 if result.failed else 0
 

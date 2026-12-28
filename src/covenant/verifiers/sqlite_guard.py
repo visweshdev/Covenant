@@ -97,7 +97,7 @@ class Snapshot:
             self._save()
 
 
-# ----- comparing ---------------------------------------------------------------
+# comparing
 
 
 def _tables(conn: sqlite3.Connection, schema: str) -> dict[str, str]:

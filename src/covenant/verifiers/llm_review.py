@@ -120,7 +120,7 @@ def review(clauses: list[Clause], repo: Path, baselines: dict[str, str], state_d
         user = "Rules:\n" + "\n".join(f"- {cid}: {text}" for cid, text in rules.items()) + f"\n\nThe change:\n```diff\n{diff}\n```"
         try:
             answer = ask_claude(SYSTEM, user, SCHEMA, runner)
-        except Exception as exc:  # noqa: BLE001 — advisory: say it couldn't run, don't block
+        except Exception as exc:  # noqa: BLE001 - advisory: say it couldn't run, don't block
             return [ViolationReport.for_clause(c, {"error": f"review didn't run: {exc}"[:300], "advisory": True},
                                                hints=["The review is advisory; check this rule yourself"]) for c in clauses]
         cache = {key: answer}  # only the latest change matters
