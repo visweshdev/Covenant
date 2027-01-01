@@ -48,6 +48,7 @@ class Commit(_Event):
 class Push(_Event):
     type: Literal["push"] = "push"
     remote: str | None = None
+    updates: list[dict[str, str]] = Field(default_factory=list)
 
 
 class Effect(_Event):

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any
 
 from . import alerts, policy
-from .events import EVENT_ADAPTER, GATED_EVENTS, Commit, Effect, Event, TestRun
+from .events import EVENT_ADAPTER, GATED_EVENTS, Commit, Effect, Event, Push, TestRun
 from .feedback import ViolationReport
 from .ir import Clause, ClauseKind, Covenant, OnViolation
 from .locking import file_lock
@@ -366,6 +366,8 @@ class Runtime:
                     reports.append(self._trace_report(clause, event))
             if gated:
                 reports += self._semantic_reports()
+            if isinstance(event, Push) and event.updates:
+                reports += self._push_update_reports(event.updates)
 
             blocking = [r for r in reports if not is_resolved(r)]
             refused = gated and bool(blocking)
@@ -402,6 +404,10 @@ class Runtime:
     def command_reports(self, command: str) -> list[ViolationReport]:
         """Reports for a shell command that is about to run (command_guard rules)."""
         return [r for c in self.command_clauses for r in command_guard.check(c, command, self.repo_root)]
+
+    def _push_update_reports(self, updates: list[dict[str, str]]) -> list[ViolationReport]:
+        """Reports for Git pre-push ref updates (catches non-fast-forward force pushes)."""
+        return [r for c in self.command_clauses for r in command_guard.check_push_updates(c, updates, self.repo_root)]
 
     def tool_reports(self, tool: str, tool_input: dict[str, Any]) -> list[ViolationReport]:
         """Reports for a web or database tool call that is about to run (command_guard rules)."""
@@ -551,6 +557,16 @@ class Runtime:
             for p in problems
         ]
 
+    def adopt_external_changes(self) -> int:
+        """Adopt human/external edits to protected files before an agent tool runs."""
+        if not self.effect_monitors:
+            return 0
+        with self._lock():
+            if not self.has_session:
+                return 0
+            self._load_state()
+            return self.snapshotter.adopt_external_changes(self.effect_monitors)
+
     def _handle_effects(self, effects: list[Effect]) -> list[ViolationReport]:
         reports = []
         for effect in effects:
@@ -559,7 +575,10 @@ class Runtime:
                     continue
                 evidence: dict[str, Any] = {"op": effect.op, "target": effect.target, "channel": effect.channel}
                 if monitor.clause.on_violation is OnViolation.ROLLBACK and effect.channel == "fs":
-                    evidence["rolled_back"] = self.snapshotter.restore(effect.target)
+                    rolled_back, backup_path = self.snapshotter.restore_with_backup(effect.target)
+                    evidence["rolled_back"] = rolled_back
+                    if backup_path is not None:
+                        evidence["backup_path"] = str(backup_path)
                 else:
                     self.snapshotter.acknowledge(effect.target)
                 reports.append(ViolationReport.for_clause(monitor.clause, evidence))

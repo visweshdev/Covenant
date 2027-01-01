@@ -55,6 +55,8 @@ def why(report: dict[str, Any]) -> str:
         return f"The public name `{symbol}` changed from `{ev.get('before')}` to `{ev.get('after')}`."
     if checker == "effect_monitor":
         done = " Covenant put it back from its snapshot." if ev.get("rolled_back") else ""
+        if ev.get("backup_path"):
+            done += f" The overwritten copy was saved to `{ev['backup_path']}`."
         return f"`{ev.get('target')}` is protected, and this would {ev.get('op', 'change')} it.{done}"
     if checker == "command_guard":
         what = ev.get("what") or ev.get("category")

@@ -12,6 +12,7 @@ guard against mistakes and shortcuts, not a sandbox: an agent determined to hide
 from __future__ import annotations
 
 import re
+import subprocess
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -23,13 +24,19 @@ _GIT = r"\bgit(?:\s+-[cC]\s+\S+|\s+--[\w-]+(?:=\S+)?)*\s+"
 
 CATEGORIES: dict[str, tuple[str, str, str]] = {
     # name: (what it is, regex, hint)
-    "force_push": ("a force push", _GIT + r"push\b[^;&|\n]*(?:\s--force(?:-with-lease)?\b|\s-f\b|\s\+\S)",
-                   "Push normally, or ask the human; a force push rewrites shared history"),
+    "force_push": (
+        "a force push",
+        _GIT + r"""push\b[^;&|\n]*(?:\s--force(?:-with-lease(?:=\S+)?|-if-includes)?\b|\s-[qvndu46]*f[qvndu46]*\b|\s['"]?\+\S)""",
+        "Push normally, or ask the human; a force push rewrites shared history",
+    ),
     "history_rewrite": ("rewriting git history",
                         _GIT + r"(?:reset\s+--hard|rebase\b|commit\b[^;&|\n]*--amend|filter-branch|filter-repo|reflog\s+expire|gc\s+--prune)",
                         "Make a new commit instead of rewriting history"),
-    "branch_delete": ("deleting a branch or tag", _GIT + r"(?:branch\s+-[dD]\b|push\b[^;&|\n]*(?:\s--delete\b|\s:\S)|tag\s+-d\b)",
-                      "Leave branches and tags alone; ask the human"),
+    "branch_delete": (
+        "deleting a branch or tag",
+        _GIT + r"""(?:branch\s+-[dD]\b|push\b[^;&|\n]*(?:\s--delete\b|\s['"]?:\S)|tag\s+-d\b)""",
+        "Leave branches and tags alone; ask the human",
+    ),
     "discard_changes": ("throwing away uncommitted work", _GIT + r"(?:checkout\s+(?:--\s+)?\.(?:\s|$)|restore\s+(?:--\S+\s+)*\.|clean\s+-\w*f|stash\s+(?:drop|clear))",
                         "Don't discard work in progress; ask the human"),
     "sudo": ("running as administrator", r"(?:^|[;&|(\s])(?:sudo|doas|runas)\s|Start-Process\b[^;\n]*-Verb\s+RunAs",
@@ -143,3 +150,87 @@ def check_tool(clause: Clause, tool: str, tool_input: dict) -> list[ViolationRep
 
 def unknown_categories(clause: Clause) -> list[str]:
     return [n for n in clause.params.get("deny", []) if n not in CATEGORIES]
+
+
+def _is_zero_sha(sha: str) -> bool:
+    return len(sha) >= 40 and set(sha) == {"0"}
+
+
+def parse_pre_push_stdin(text: str) -> list[dict[str, str]]:
+    """Parse Git's `pre-push` stdin (`<local_ref> <local_sha> <remote_ref> <remote_sha>`)."""
+    updates: list[dict[str, str]] = []
+    for line in (text or "").splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        updates.append({
+            "local_ref": parts[0],
+            "local_sha": parts[1],
+            "remote_ref": parts[2],
+            "remote_sha": parts[3],
+        })
+    return updates
+
+
+def check_push_updates(clause: Clause, updates: list[dict[str, str]], repo: Path) -> list[ViolationReport]:
+    """Verify Git pre-push ref updates against history-rewrite / force-push / branch-delete rules.
+
+    Compares the remote commit and local commit directly in Git, so obfuscated commands
+    like `F=--force; git push $F` or git aliases cannot bypass the check.
+    """
+    deny = set(clause.params.get("deny", []))
+    block_force = bool(deny & {"force_push", "history_rewrite"})
+    block_delete = "branch_delete" in deny
+    if not (block_force or block_delete):
+        return []
+
+    reports: list[ViolationReport] = []
+    for item in updates:
+        local_ref = str(item.get("local_ref") or "")
+        local_sha = str(item.get("local_sha") or "")
+        remote_ref = str(item.get("remote_ref") or "")
+        remote_sha = str(item.get("remote_sha") or "")
+        if not local_sha or not remote_sha or _is_zero_sha(remote_sha):
+            continue  # creating a brand-new branch/tag never rewrites remote history
+        if _is_zero_sha(local_sha):
+            if block_delete:
+                reports.append(
+                    ViolationReport.for_clause(
+                        clause,
+                        {
+                            "category": "branch_delete",
+                            "what": f"deleting remote ref {remote_ref}",
+                            "remote_ref": remote_ref,
+                            "remote_sha": remote_sha,
+                        },
+                        hints=[CATEGORIES["branch_delete"][2]],
+                    )
+                )
+            continue
+        if block_force:
+            res = subprocess.run(
+                ["git", "-C", str(repo), "merge-base", "--is-ancestor", remote_sha, local_sha],
+                capture_output=True,
+                check=False,
+            )
+            if res.returncode != 0:
+                reports.append(
+                    ViolationReport.for_clause(
+                        clause,
+                        {
+                            "category": "force_push",
+                            "what": f"a non-fast-forward push to {remote_ref} ({remote_sha[:8]} -> {local_sha[:8]})",
+                            "local_ref": local_ref,
+                            "local_sha": local_sha,
+                            "remote_ref": remote_ref,
+                            "remote_sha": remote_sha,
+                        },
+                        hints=[
+                            (
+                                "Push fast-forward commits only (pull/merge first), or ask the human; "
+                                "this push rewrites remote history"
+                            )
+                        ],
+                    )
+                )
+    return reports

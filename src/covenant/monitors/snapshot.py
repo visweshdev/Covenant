@@ -12,8 +12,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import shutil
 from collections.abc import Iterable, Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 from ..events import Effect
@@ -34,6 +36,7 @@ class CopySnapshotter:
     def __init__(self, state_dir: Path, repo_root: Path):
         self.repo_root = repo_root
         self.dir = state_dir / "snapshot"
+        self.backups_dir = state_dir / "backups"
         self.manifest_path = self.dir / "manifest.json"
         self.manifest: dict[str, dict] = {}
         if self.manifest_path.exists():
@@ -106,16 +109,71 @@ class CopySnapshotter:
             effects.append(Effect(op=op, target=target))
         return effects
 
-    def restore(self, target: str) -> bool:
+    def adopt_external_changes(self, monitors: Iterable[EffectMonitor] = ()) -> int:
+        """Refresh snapshots for edits made outside the agent before a tool runs.
+
+        Called right before an agent tool executes so that human edits made between
+        turns become the new baseline and are never overwritten by a later rollback.
+        """
+        changed = 0
+        removed: list[str] = []
+        for target, entry in self.manifest.items():
+            state = self._current_state(entry)
+            if state == entry["sha256"]:
+                continue
+            if state == MISSING:
+                removed.append(target)
+                changed += 1
+                continue
+            src = Path(entry["path"])
+            copy = Path(entry["copy"])
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, copy)
+            entry["sha256"] = state
+            entry["size"] = src.stat().st_size
+            entry["acknowledged"] = None
+            changed += 1
+        for target in removed:
+            entry = self.manifest.pop(target)
+            Path(entry["copy"]).unlink(missing_ok=True)
+        if monitors:
+            added = self.extend(monitors)
+            changed += added
+        elif changed:
+            self._save()
+        if changed and monitors:
+            self._save()
+        return changed
+
+    def _backup_existing(self, target: str, dest: Path) -> Path | None:
+        if not dest.is_file():
+            return None
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+        tag = f"{stamp}-{secrets.token_hex(3)}"
+        rel = Path(normalize_path(target, self.repo_root))
+        if rel.is_absolute() or ".." in rel.parts:
+            rel = Path(dest.name)
+        backup = self.backups_dir / tag / rel
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dest, backup)
+        return backup
+
+    def restore_with_backup(self, target: str) -> tuple[bool, Path | None]:
+        """Restore `target` from its snapshot, saving a copy of any existing file first."""
         entry = self.manifest.get(normalize_path(target, self.repo_root))
         if entry is None:
-            return False
+            return False, None
         dest = Path(entry["path"])
+        backup = self._backup_existing(target, dest)
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(entry["copy"], dest)
         entry["acknowledged"] = None
         self._save()
-        return True
+        return True, backup
+
+    def restore(self, target: str) -> bool:
+        ok, _ = self.restore_with_backup(target)
+        return ok
 
     def acknowledge(self, target: str) -> None:
         """Stop re-reporting a change that was reported but not rolled back."""

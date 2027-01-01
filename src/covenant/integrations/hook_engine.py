@@ -132,6 +132,9 @@ class HookEngine:
         )
 
     def pre_tool(self, event: NormalizedEvent) -> HookOutcome:
+        # Any protected file already modified before this tool runs was edited outside the agent
+        # (e.g. by the human); adopt it as the new baseline so a later rollback never destroys it.
+        self.rt.adopt_external_changes()
         if event.tool_kind == "file_write":
             for path in event.file_paths:
                 if path and is_under(path, self.controls):
