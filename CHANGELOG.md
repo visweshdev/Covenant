@@ -4,8 +4,42 @@
 
 ---
 
-## Unreleased
+## 0.1.4 (2027-01-01)
 
+- **Safe rollback & human-edit preservation:**
+  - `CopySnapshotter.restore_with_backup()` now saves a copy of any existing file to
+    `<state-dir>/backups/<timestamp>-<id>/...` before restoring from a snapshot, records
+    `evidence.backup_path`, and prints the exact backup path in violation hints, hook output, and
+    `covenant explain`;
+  - `HookEngine.pre_tool()` adopts human/external edits made to protected files before each agent
+    tool runs (`Runtime.adopt_external_changes()`), so manual edits in protected folders like `data/`
+    are never reverted by subsequent agent commands (such as `ls`), while changes made *by* the
+    agent during a tool call are still caught and rolled back to the human's latest version.
+- **Unbypassable `"Never force push"` enforcement:**
+  - Git `pre-push` hooks (both direct `covenant hook pre-push` and server-mode `/git/pre-push`) now
+    read Git's stdin ref updates and run `git merge-base --is-ancestor <remote_sha> <local_sha>`
+    whenever `force_push` or `history_rewrite` is denied (plus remote ref deletion checks for
+    `branch_delete`), blocking non-fast-forward pushes regardless of how the command is written
+    (including `F=--force; git push $F` and Git aliases);
+  - broadened `command_guard`'s `force_push` and `branch_delete` patterns to catch quoted refspecs
+    (`git push origin "+main"`, `'+HEAD:main'`, `":branch"`), `--force-if-includes`,
+    `--force-with-lease=...`, and combined short flags (`-fu`).
+- **Clean uninstall & safe missing-package Git hooks:**
+  - added `covenant uninstall` (with optional `--purge` / `--remove-state`) to cleanly remove
+    Covenant-owned Git hooks, strip Covenant entries from all five harness configs while preserving
+    other user hooks/settings, and stop the repo daemon;
+  - updated generated Git hooks to detect a missing Python interpreter or uninstalled `covenant`
+    package and print exact removal commands (`rm -f .git/hooks/pre-commit .git/hooks/pre-push`)
+    instead of a raw `No module named covenant` error.
+- **Setup & CLI polish:**
+  - background auto-updates are now **opt-in** (off by default; notify-only unless
+    `covenant update --auto on` or `COVENANT_AUTO_UPDATE=1` is set);
+  - Claude Code hooks now default to `.claude/settings.local.json` (`--local` default; pass
+    `--shared` for `.claude/settings.json`) so machine-local paths aren't committed to git;
+  - Husky (`core.hooksPath`) and existing Git hook errors now explicitly instruct users to run
+    `covenant init --no-git`;
+  - unsupported rules (e.g., `"Never use tabs"`) now display a prominent
+    `WARNING: N rule(s) NOT enforced` banner in `compile`, `init`, and `status`.
 - **Hardening from 10-complex-repo × 4-benchmark stress test** (`django`, `sqlalchemy`, `celery`,
   `prisma`, `drizzle-orm`, `vite`, `prometheus`, `gorm`, `axum`, `mybatis-3`;
   [bench/README.md](bench/README.md#multi-benchmark-stress-test-on-10-complex-repositories)):

@@ -33,7 +33,9 @@ class HarnessAdapter(Protocol):
 
     def fail_closed_response(self, event_name: str, message: str) -> tuple[dict[str, Any], int]: ...
 
-    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path: ...
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = True, fast: bool = True) -> Path: ...
+
+    def uninstall(self, repo: Path) -> list[Path]: ...
 
 
 HARNESSES: dict[str, HarnessAdapter] = {
@@ -74,7 +76,8 @@ def harness_status(repo: Path) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for name, adapter in HARNESSES.items():
         paths = adapter.config_paths(repo)
-        config_rel = paths[0].relative_to(repo).as_posix() if paths[0].is_relative_to(repo) else paths[0].as_posix()
+        chosen = next((p for p in paths if p.is_file()), paths[0])
+        config_rel = chosen.relative_to(repo).as_posix() if chosen.is_relative_to(repo) else chosen.as_posix()
         out.append({
             "id": name,
             "label": adapter.label,
@@ -83,6 +86,14 @@ def harness_status(repo: Path) -> list[dict[str, Any]]:
             "config_path": config_rel,
         })
     return out
+
+
+def uninstall_all(repo: Path) -> list[Path]:
+    """Remove Covenant hook entries from all supported harness config files."""
+    removed: list[Path] = []
+    for adapter in HARNESSES.values():
+        removed.extend(adapter.uninstall(repo))
+    return removed
 
 
 def hook_args(harness: str, repo: Path, state_dir: Path | None) -> list[str]:

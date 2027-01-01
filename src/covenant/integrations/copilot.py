@@ -187,7 +187,7 @@ class CopilotAdapter:
             }, 2
         return {"systemMessage": message}, 0
 
-    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path:
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = True, fast: bool = True) -> Path:
         from .harnesses import shell_command
 
         path = self.config_paths(repo)[0]
@@ -205,3 +205,10 @@ class CopilotAdapter:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         return path
+
+    def uninstall(self, repo: Path) -> list[Path]:
+        path = self.config_paths(repo)[0]
+        if not self.is_installed(repo):
+            return []
+        path.unlink(missing_ok=True)
+        return [path]

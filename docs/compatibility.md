@@ -1,44 +1,43 @@
 # Compatibility and verification
 
-Read the row for the version you use. `0.1.3` is the current PyPI release; `0.1.2` is the
-previous release.
+Read the row for the version you use. `0.1.4` is the current release; `0.1.3` is the previous
+PyPI release.
 
-| Behavior | PyPI 0.1.2 | PyPI 0.1.3 (current) |
+| Behavior | PyPI 0.1.3 | 0.1.4 (current) |
 |---|---|---|
-| Install the Anthropic SDK | Included in the base package | Install with `pip install 'covenant-agents[anthropic]'` |
-| Install Git hooks over an existing hook | Replaces hooks in Git's default directory | Refuses to replace a hook owned by another tool |
-| Install when `core.hooksPath` is configured | Use the default hook directory for Covenant's integrity checks | Installer refuses the redirected setup |
-| Docker and `serve --start-task` | Earlier sandbox implementation | The hook image uses the installed package, and task approval runs before the agent starts |
-| Grounding and API/diff verifiers | 50-repo replay hardening | 100-repo replay hardening (Rust/Java workspaces, pnpm TS monorepos, additional compatible-change rules, fast-path skip) |
-| Native agent hooks | Claude Code only | Shared `HookEngine` + native hooks for Claude Code, Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code |
-| LLM compile & `llm_review` backends | Anthropic API and Claude Code CLI | Anthropic, OpenAI-compatible HTTP, Gemini REST, and `claude`/`codex`/`gemini` CLI logins (zero extra required deps) |
-| Background self-updates | Manual upgrades only | Silent 6-hour background PyPI check & auto-update (`covenant update`, `--auto off`, `COVENANT_NO_UPDATE=1`) |
-| VS Code extension | 0.1.2 tree view | 0.1.3 workspace sidebar with live findings, starter prompts, rule packs, Git suggestions, budget meters, multi-harness hook setup, and Python auto-discovery |
+| Protected-file rollback | Restored baseline without backup; could revert hand edits on next command | Saves a backup copy under `<state-dir>/backups/` before every restore, prints its path, and adopts human edits before each agent tool runs |
+| `"Never force push"` | Checked agent command patterns only (missed quoted `+ref` and shell-variable flags) | Checks quoted `"+ref"` / flags in `command_guard` AND enforces commit ancestry (`git merge-base --is-ancestor`) in Git `pre-push` hooks |
+| Removing Covenant | Manual hook cleanup; `pip uninstall` left Git hooks failing with `No module named covenant` | `covenant uninstall` cleans Git & harness hooks cleanly; uninstalled Git hooks print exact removal commands |
+| Background self-updates | Auto-update enabled by default | Opt-in only (`covenant update --auto on` or `COVENANT_AUTO_UPDATE=1`); notify-only by default |
+| Claude Code hook config path | `.claude/settings.json` by default (`--local` opt-in) | `.claude/settings.local.json` by default (`--shared` opt-in for `.claude/settings.json`) |
+| Existing Git hooks / Husky | Refused safely without naming the workaround flag | Refuses safely and explicitly suggests `covenant init --no-git` |
+| Unsupported rules | Small warning line | Prominent `WARNING: N rule(s) NOT enforced` banner in `compile`, `init`, and `status` |
+| Copilot & protected-dir preflight | Raw dict `toolArgs` only; new files in protected dirs not blocked up front | Decodes JSON-string `toolArgs`; blocks new files inside protected dirs (`Effect(op="write")`) |
+| Install the Anthropic SDK | Install with `pip install 'covenant-agents[anthropic]'` | Same (`[anthropic]` extra; OpenAI/Gemini/CLI backends need no extra deps) |
+| VS Code extension | 0.1.3 workspace sidebar | 0.1.4 workspace sidebar (aligned with `.claude/settings.local.json` default) |
 
 See [manual Git hook setup](agents.md#git-hooks) for existing hooks.
 
-## Published `covenant-agents` 0.1.3
+## Release `covenant-agents` 0.1.4
 
-The current PyPI release (`0.1.3`, December 16, 2026) declares Python 3.11 or later and ships
-with Trusted Publishing provenance attestations, plus matching GitHub Release wheel, source
-archive, `covenant-0.1.3.vsix`, and moving `@v0` GitHub Action tag.
-[PyPI release and provenance](https://pypi.org/project/covenant-agents/0.1.3/) ·
-[GitHub Release v0.1.3](https://github.com/visweshdev/Covenant/releases/tag/v0.1.3)
+`0.1.4` declares Python 3.11 or later, ships matching `covenant-agents` PyPI packages, GitHub
+Release wheel/source archive, `covenant-0.1.4.vsix`, and updates the moving `@v0` GitHub Action
+tag.
 
-*(The previous `0.1.2` wheel was verified on November 22, 2026 on Windows with CPython 3.13.15
-and Git 2.55.0.windows.5 for the `0.1.1` → `0.1.2` upgrade, commit blocking/allowing, manual
-hook integration, and removal.)*
+*(Previous releases: [PyPI 0.1.3](https://pypi.org/project/covenant-agents/0.1.3/) /
+[GitHub Release v0.1.3](https://github.com/visweshdev/Covenant/releases/tag/v0.1.3).)*
 
-## Current checkout (`main` after `0.1.3`)
+## Verification matrix
 
 On December 22, 2026, [PR #2](https://github.com/visweshdev/Covenant/pull/2) (`b565fa7`) passed
 all 12 CI jobs (six Python matrix jobs across Ubuntu/macOS/Windows on Python 3.11 & 3.13, three
 distribution checks, `quality`, Docker `sandbox`, and Linux VS Code `extension`) and added
-post-`0.1.3` fixes from the 10-complex-repo multi-benchmark stress test: JSON-string `toolArgs`
-decoding in Copilot hooks, `Effect(op="write")` blocking for new files inside protected
-directories, workflow YAML `steps[*].run` parsing, nested Django migration discovery, Rust
-private tuple-struct handling, `src/exports` TS barrels, and Windows `\\?\` long-path archive
-handling.
+10-complex-repo multi-benchmark hardening: JSON-string `toolArgs` decoding in Copilot hooks,
+`Effect(op="write")` blocking for new files inside protected directories, workflow YAML
+`steps[*].run` parsing, nested Django migration discovery, Rust private tuple-struct handling,
+`src/exports` TS barrels, and Windows `\\?\` long-path archive handling. `0.1.4` adds the
+pre-launch safety, `pre-push`, `covenant uninstall`, and UX fixes verified in
+`tests/test_prelaunch_fixes.py`.
 
 | Surface | Versions or environment | Scope |
 |---|---|---|

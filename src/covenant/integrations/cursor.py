@@ -160,7 +160,7 @@ class CursorAdapter:
             return {"permission": "deny", "user_message": reason, "agent_message": reason}, 2
         return {"user_message": message}, 0
 
-    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path:
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = True, fast: bool = True) -> Path:
         from .harnesses import shell_command
 
         path = self.config_paths(repo)[0]
@@ -170,10 +170,6 @@ class CursorAdapter:
         data.setdefault("version", 1)
         hooks = data.setdefault("hooks", {})
         cmd = shell_command("cursor", repo, state_dir, fast=fast)
-
-        def is_ours(entry: dict[str, Any]) -> bool:
-            text = str(entry.get("command", ""))
-            return "covenant" in text and ("--harness cursor" in text or "agent-hook cursor" in text)
 
         plan = [
             ("sessionStart", False),
@@ -187,7 +183,7 @@ class CursorAdapter:
             ("stop", False),
         ]
         for event, fail_closed in plan:
-            existing = [e for e in hooks.get(event, []) if not is_ours(e)]
+            existing = [e for e in hooks.get(event, []) if not _is_ours(e)]
             entry: dict[str, Any] = {"command": cmd, "timeout": 300}
             if fail_closed:
                 entry["failClosed"] = True
@@ -196,3 +192,41 @@ class CursorAdapter:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         return path
+
+    def uninstall(self, repo: Path) -> list[Path]:
+        path = self.config_paths(repo)[0]
+        if not path.is_file():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8") or "{}")
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+            return []
+        hooks = data["hooks"]
+        changed = False
+        for event in list(hooks):
+            entries = hooks[event]
+            if not isinstance(entries, list):
+                continue
+            kept = [e for e in entries if not (isinstance(e, dict) and _is_ours(e))]
+            if len(kept) != len(entries):
+                changed = True
+            if kept:
+                hooks[event] = kept
+            else:
+                del hooks[event]
+        if not changed:
+            return []
+        if not hooks:
+            del data["hooks"]
+        if set(data) <= {"version"}:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        return [path]
+
+
+def _is_ours(entry: dict[str, Any]) -> bool:
+    text = str(entry.get("command", ""))
+    return "covenant" in text and ("--harness cursor" in text or "agent-hook cursor" in text)

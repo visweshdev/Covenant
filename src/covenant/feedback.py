@@ -60,9 +60,11 @@ def default_hints(clause: Clause, evidence: dict[str, Any]) -> list[str]:
         return ["Satisfy the ordering rule in the evidence, then retry"]
     if checker == "effect_monitor":
         if evidence.get("rolled_back") is True:
+            backup = evidence.get("backup_path")
+            saved = f" The overwritten copy was saved to {backup}." if backup else ""
             return [
                 (
-                    f"{evidence.get('target')} is protected, so Covenant restored it from its snapshot. "
+                    f"{evidence.get('target')} is protected, so Covenant restored it from its snapshot.{saved} "
                     "Leave it in place; if the change is really needed, ask the human"
                 ),
             ]

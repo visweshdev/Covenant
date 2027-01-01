@@ -82,7 +82,7 @@ class ClaudeAdapter:
     label = "Claude Code"
 
     def config_paths(self, repo: Path) -> list[Path]:
-        return [repo / ".claude" / "settings.json", repo / ".claude" / "settings.local.json"]
+        return [repo / ".claude" / "settings.local.json", repo / ".claude" / "settings.json"]
 
     def detect(self, repo: Path) -> bool:
         return (repo / ".claude").is_dir() or bool(shutil.which("claude"))
@@ -96,7 +96,7 @@ class ClaudeAdapter:
             except (OSError, ValueError):
                 continue
             hooks = data.get("hooks") if isinstance(data, dict) else None
-            if isinstance(hooks, dict) and any(_is_ours(g) for groups in hooks.values() if isinstance(groups, list) for g in groups):
+            if isinstance(hooks, dict) and any(_is_ours_or_http(g) for groups in hooks.values() if isinstance(groups, list) for g in groups):
                 return True
         return False
 
@@ -186,9 +186,44 @@ class ClaudeAdapter:
             return ClaudeCodeHook._deny(message + " Failing closed; ask the human to check Covenant."), 0
         return {"systemMessage": message}, 0
 
-    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path:
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = True, fast: bool = True) -> Path:
         target = repo / ".claude" / ("settings.local.json" if local else "settings.json")
         return install(repo, target, state_dir=state_dir, fast=fast)
+
+    def uninstall(self, repo: Path) -> list[Path]:
+        removed: list[Path] = []
+        for path in self.config_paths(repo):
+            if not path.is_file():
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8") or "{}")
+            except (OSError, ValueError):
+                continue
+            if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+                continue
+            hooks = data["hooks"]
+            changed = False
+            for event in list(hooks):
+                groups = hooks[event]
+                if not isinstance(groups, list):
+                    continue
+                kept = [g for g in groups if not _is_ours_or_http(g)]
+                if len(kept) != len(groups):
+                    changed = True
+                if kept:
+                    hooks[event] = kept
+                else:
+                    del hooks[event]
+            if not changed:
+                continue
+            if not hooks:
+                del data["hooks"]
+            if data:
+                path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            else:
+                path.unlink(missing_ok=True)
+            removed.append(path)
+        return removed
 
 
 class ClaudeCodeHook:
@@ -264,6 +299,17 @@ def _is_ours(group: dict[str, Any]) -> bool:
         return ("claude-hook" in text or "agent-hook claude" in text or "--harness claude" in text) and "covenant" in text
 
     return any(ours(h) for h in group.get("hooks", []))
+
+
+def _is_ours_or_http(group: dict[str, Any]) -> bool:
+    if _is_ours(group):
+        return True
+    return any(
+        h.get("type") == "http"
+        and str(h.get("url", "")).endswith("/hook")
+        and str(h.get("headers", {}).get("Authorization", "")).startswith("Bearer ")
+        for h in group.get("hooks", [])
+    )
 
 
 def hook_args(repo: Path, state_dir: Path | None) -> list[str]:

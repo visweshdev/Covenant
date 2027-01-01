@@ -163,7 +163,7 @@ class CodexCliAdapter:
             }, 2
         return {"systemMessage": message}, 0
 
-    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = False, fast: bool = True) -> Path:
+    def install(self, repo: Path, state_dir: Path | None = None, *, local: bool = True, fast: bool = True) -> Path:
         from .harnesses import shell_command
 
         path = self.config_paths(repo)[0]
@@ -173,13 +173,6 @@ class CodexCliAdapter:
         hooks = data.setdefault("hooks", {})
         cmd = shell_command("codex", repo, state_dir, fast=fast)
 
-        def is_ours(group: dict[str, Any]) -> bool:
-            return any(
-                "covenant" in str(h.get("command", ""))
-                and ("--harness codex" in str(h.get("command", "")) or "agent-hook codex" in str(h.get("command", "")))
-                for h in group.get("hooks", [])
-            )
-
         plan = [
             ("SessionStart", "startup"),
             ("PreToolUse", _TOOL_MATCHER),
@@ -187,7 +180,7 @@ class CodexCliAdapter:
             ("Stop", None),
         ]
         for event, matcher in plan:
-            groups = [g for g in hooks.get(event, []) if not is_ours(g)]
+            groups = [g for g in hooks.get(event, []) if not _is_ours(g)]
             entry: dict[str, Any] = {"type": "command", "command": cmd, "timeout": 300}
             group: dict[str, Any] = {"hooks": [entry]}
             if matcher:
@@ -197,3 +190,44 @@ class CodexCliAdapter:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         return path
+
+    def uninstall(self, repo: Path) -> list[Path]:
+        path = self.config_paths(repo)[0]
+        if not path.is_file():
+            return []
+        try:
+            data = json.loads(path.read_text(encoding="utf-8") or "{}")
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+            return []
+        hooks = data["hooks"]
+        changed = False
+        for event in list(hooks):
+            groups = hooks[event]
+            if not isinstance(groups, list):
+                continue
+            kept = [g for g in groups if not (isinstance(g, dict) and _is_ours(g))]
+            if len(kept) != len(groups):
+                changed = True
+            if kept:
+                hooks[event] = kept
+            else:
+                del hooks[event]
+        if not changed:
+            return []
+        if not hooks:
+            del data["hooks"]
+        if data:
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        else:
+            path.unlink(missing_ok=True)
+        return [path]
+
+
+def _is_ours(group: dict[str, Any]) -> bool:
+    return any(
+        "covenant" in str(h.get("command", ""))
+        and ("--harness codex" in str(h.get("command", "")) or "agent-hook codex" in str(h.get("command", "")))
+        for h in group.get("hooks", [])
+    )

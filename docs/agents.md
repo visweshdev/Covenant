@@ -35,7 +35,7 @@ covenant install-harness codex             # add one harness without resetting t
 
 | Harness | Flag | Config file | Notes |
 |---|---|---|---|
-| **Claude Code** | `claude` | `.claude/settings.json` (or `.claude/settings.local.json` with `--local`) | Uses `SessionStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` |
+| **Claude Code** | `claude` | `.claude/settings.local.json` (default; or `.claude/settings.json` with `--shared`) | Uses `SessionStart`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` |
 | **Cursor** | `cursor` | `.cursor/hooks.json` | Installs `beforeShellExecution`, `preToolUse`, `beforeMCPExecution` with `failClosed: true`, plus `afterShellExecution`, `afterFileEdit`, `postToolUse`, `stop` |
 | **Gemini CLI** | `gemini` | `.gemini/settings.json` | Merges under `"hooks"` with millisecond timeouts (`300000`) for `SessionStart`, `BeforeTool`, `AfterTool`, `AfterAgent` |
 | **Codex CLI** | `codex` | `.codex/hooks.json` | Supports `Bash`/`apply_patch`/MCP preflight with exit code `2` blocking. Approve project hooks once via `/hooks` inside your Codex session |
@@ -46,7 +46,9 @@ Use `covenant init --harness none` (or legacy `--no-claude`) to install Git hook
 
 ## Claude Code
 
-`covenant init` (or `covenant install-claude`) adds hooks to `.claude/settings.json`:
+`covenant init` (or `covenant install-claude`) adds hooks to `.claude/settings.local.json` by
+default so machine-specific paths aren't committed to git (pass `--shared` to write to
+`.claude/settings.json`):
 
 | Hook | What Covenant does |
 |---|---|
@@ -63,7 +65,7 @@ sends an [alert](tools.md#alerts) if you set one up).
 
 | Flag | Effect |
 |---|---|
-| `covenant init --local` | Write the hooks to `.claude/settings.local.json` (not committed) |
+| `covenant init --local` / `--shared` | Write Claude Code hooks to `.claude/settings.local.json` (default, not committed) or shared `.claude/settings.json` |
 | `covenant init --no-claude` / `--no-git` | Skip the Claude Code hooks / the git hooks |
 | `covenant init --no-fast-hooks` | Start a fresh Python for every hook instead of using the daemon |
 
@@ -151,10 +153,14 @@ covenant record effect delete data/users.db         # --db when the target is a 
 ## Git hooks
 
 `covenant init` installs `pre-commit` and `pre-push` hooks and starts a task.
-`covenant install-hooks` installs only the hooks. Git invokes them at commit and push.
-The current source refuses installation when either hook belongs to another tool or when
-`core.hooksPath` redirects hooks. PyPI 0.1.2 overwrites existing hooks in the default
-directory. [Compatibility](compatibility.md)
+`covenant install-hooks` installs only the hooks. Git invokes them at commit and push; when
+`"never force push"` (or history-rewrite protection) is enabled, `pre-push` compares the old
+and new commits (`git merge-base --is-ancestor`) and refuses any non-fast-forward push
+regardless of how the command was written.
+
+The installer refuses to overwrite existing hooks owned by another tool (or when
+`core.hooksPath` redirects hooks, such as Husky) and directs you to `covenant init --no-git`.
+[Compatibility](compatibility.md)
 
 To use existing hooks in Git's default directory, add the corresponding call to each hook
 before its successful exit. That hook must return a nonzero status when Covenant fails.

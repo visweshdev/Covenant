@@ -104,8 +104,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     init.add_argument("--no-claude", action="store_true", help="skip the Claude Code hooks (or all harnesses when --harness is unset)")
     init.add_argument("--no-git", action="store_true", help="skip the git hooks")
-    init.add_argument("--local", action="store_true", help="write Claude hooks to .claude/settings.local.json")
+    init.add_argument("--local", dest="local", action="store_true", default=True,
+                      help="write Claude hooks to .claude/settings.local.json (default)")
+    init.add_argument("--shared", dest="local", action="store_false",
+                      help="write Claude hooks to shared .claude/settings.json instead of settings.local.json")
     init.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
+    uninst = sub.add_parser("uninstall", help="remove Covenant's Git hooks and agent hooks from this repo")
+    uninst.add_argument("--purge", "--remove-state", dest="purge", action="store_true",
+                        help="also delete this repo's Covenant state and history directory")
     sub.add_parser("validate", help="check the Covenant file statically")
     sub.add_parser("start", help="approve the Covenant file and begin a task")
     status = sub.add_parser("status", help="show clauses and the current trace")
@@ -117,10 +123,16 @@ def _parser() -> argparse.ArgumentParser:
     sub.add_parser("install-hooks", help="install git pre-commit and pre-push hooks")
     ih = sub.add_parser("install-harness", help="install native hooks for a coding agent harness")
     ih.add_argument("harness", choices=[*harnesses.HARNESS_NAMES, "all"], help="target harness (or 'all')")
-    ih.add_argument("--local", action="store_true", help="for claude: write to .claude/settings.local.json")
+    ih.add_argument("--local", dest="local", action="store_true", default=True,
+                    help="for claude: write to .claude/settings.local.json (default)")
+    ih.add_argument("--shared", dest="local", action="store_false",
+                    help="for claude: write to shared .claude/settings.json")
     ih.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
     claude = sub.add_parser("install-claude", help="install Claude Code hooks (alias for `install-harness claude`)")
-    claude.add_argument("--local", action="store_true", help="write to .claude/settings.local.json")
+    claude.add_argument("--local", dest="local", action="store_true", default=True,
+                        help="write to .claude/settings.local.json (default)")
+    claude.add_argument("--shared", dest="local", action="store_false",
+                        help="write to shared .claude/settings.json")
     claude.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
     ah = sub.add_parser("agent-hook", help="called by native agent harness hooks (reads JSON on stdin)")
     ah.add_argument("harness", choices=list(harnesses.HARNESS_NAMES), help="agent harness name")
@@ -165,6 +177,7 @@ def _parser() -> argparse.ArgumentParser:
     dash.add_argument("--read-only", action="store_true", help="don't allow editing or approving rules from the page")
     hook = sub.add_parser("hook", help="called by git hooks")
     hook.add_argument("name", choices=["pre-commit", "pre-push"])
+    hook.add_argument("hook_args", nargs="*", help=argparse.SUPPRESS)
     upd = sub.add_parser("update", help="check for updates, upgrade Covenant, or toggle background auto-updates")
     upd.add_argument("--check", action="store_true", help="check PyPI for a newer release without installing")
     upd.add_argument("--auto", choices=["on", "off"], help="enable or disable silent background auto-updates")
@@ -226,19 +239,94 @@ def _install_git_hooks(repo: Path, covenant_path: Path, state_dir: str | None) -
         print(f"covenant: {exc}", file=sys.stderr)
         return 3
     src = Path(__file__).resolve().parent.parent
+    py = Path(sys.executable).as_posix()
     state = f" --state-dir {shlex.quote(Path(state_dir).resolve().as_posix())}" if state_dir else ""
+    loader = (
+        "import importlib.util, runpy, sys\n"
+        'if importlib.util.find_spec("covenant") is None:\n'
+        '    sys.stderr.write(\n'
+        '        "covenant: package is not installed, so this Git hook cannot run.\\n"\n'
+        '        "covenant: to remove Covenant\\\'s Git hooks, run:\\n"\n'
+        '        "  rm -f .git/hooks/pre-commit .git/hooks/pre-push\\n"\n'
+        '        "covenant: or reinstall with: pipx install covenant-agents (or pip install covenant-agents)\\n"\n'
+        "    )\n"
+        "    raise SystemExit(1)\n"
+        'sys.argv = ["covenant", *sys.argv[1:]]\n'
+        'runpy.run_module("covenant", run_name="__main__")'
+    )
     for name in ("pre-commit", "pre-push"):
         script = (
             "#!/bin/sh\n"
             "# Installed by covenant. Blocks the action if the Covenant is violated.\n"
+            f"PY={shlex.quote(py)}\n"
+            'if [ ! -f "$PY" ]; then\n'
+            '  echo "covenant: Python interpreter not found ($PY), so this Git hook cannot run." >&2\n'
+            '  echo "covenant: to remove Covenant\'s Git hooks, run:" >&2\n'
+            '  echo "  rm -f .git/hooks/pre-commit .git/hooks/pre-push" >&2\n'
+            "  exit 1\n"
+            "fi\n"
             f'PYTHONPATH={shlex.quote(src.as_posix())}"${{PYTHONPATH:+{os.pathsep}$PYTHONPATH}}" '
-            f'exec {shlex.quote(Path(sys.executable).as_posix())} -m covenant --repo {shlex.quote(repo.as_posix())} '
-            f'--covenant {shlex.quote(covenant_path.as_posix())}{state} hook {name}\n'
+            f'exec "$PY" -c {shlex.quote(loader)} --repo {shlex.quote(repo.as_posix())} '
+            f'--covenant {shlex.quote(covenant_path.as_posix())}{state} hook {name} "$@"\n'
         )
         path = hooks / name
         path.write_text(script, encoding="utf-8", newline="\n")
         path.chmod(0o755)
         print(f"installed {path}", file=sys.stderr)
+    return 0
+
+
+def _uninstall(repo: Path, state_dir: str | None, purge: bool) -> int:
+    import shutil
+
+    from . import server
+
+    removed_git: list[Path] = []
+    skipped_git: list[Path] = []
+    hooks_dir = repo / ".git" / "hooks"
+    for name in ("pre-commit", "pre-push"):
+        path = hooks_dir / name
+        if not path.is_file() or path.is_symlink():
+            continue
+        header = path.read_bytes().splitlines()[1:2]
+        if header and header[0].startswith(b"# Installed by covenant"):
+            path.unlink(missing_ok=True)
+            removed_git.append(path)
+        else:
+            skipped_git.append(path)
+
+    cleaned_harnesses = harnesses.uninstall_all(repo)
+    resolved_state = Path(state_dir).resolve() if state_dir else default_state_dir(repo)
+    stopped_daemon = server.stop_daemon(resolved_state)
+
+    purged_state = False
+    if purge and resolved_state.exists():
+        shutil.rmtree(resolved_state, ignore_errors=True)
+        purged_state = True
+
+    if removed_git:
+        for p in removed_git:
+            print(f"removed Git hook {p}", file=sys.stderr)
+    if skipped_git:
+        for p in skipped_git:
+            print(f"kept non-Covenant Git hook {p} (remove any `covenant hook` call manually if you added one)", file=sys.stderr)
+    for p in cleaned_harnesses:
+        action = "removed" if not p.exists() else "cleaned Covenant hooks from"
+        print(f"{action} {p}", file=sys.stderr)
+    if stopped_daemon:
+        print("stopped Covenant background daemon for this repo", file=sys.stderr)
+    if purged_state:
+        print(f"removed state directory {resolved_state}", file=sys.stderr)
+    if not (removed_git or cleaned_harnesses or stopped_daemon or purged_state):
+        print("covenant: no Covenant hooks or daemon found in this repo", file=sys.stderr)
+    else:
+        print(
+            "covenant: repo integration removed. You can now safely uninstall the package "
+            "(pipx uninstall covenant-agents or pip uninstall covenant-agents).",
+            file=sys.stderr,
+        )
+    if (repo / "covenant.yaml").exists():
+        print("covenant: kept covenant.yaml (delete it manually if you no longer need it)", file=sys.stderr)
     return 0
 
 
@@ -785,6 +873,8 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             print(f'covenant: no {covenant_path.name} to amend; create one with `covenant compile "<your instruction>"`', file=sys.stderr)
             return 3
         return _compile(args, repo, covenant_path)
+    if args.command == "uninstall":
+        return _uninstall(repo, args.state_dir, args.purge)
     if args.command == "ci":
         return _ci(args, repo, covenant_path)
 
@@ -823,7 +913,17 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             _install_harnesses(repo, selected, args.state_dir, args.local, not args.no_fast_hooks)
         session = Runtime(covenant, repo, args.state_dir, covenant_path=covenant_path).start()
         state = args.state_dir or default_state_dir(repo)
-        print(f"covenant: {len(covenant.enforced())} rules enforced; state in {state}", file=sys.stderr)
+        unenforced = [c for c in covenant.clauses if c.status.value == "unenforceable"]
+        if unenforced:
+            noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
+            items = ", ".join(f"{c.id} ({c.source_span!r})" for c in unenforced)
+            print(f"covenant: WARNING: {noun} NOT enforced: {items}", file=sys.stderr)
+            print(
+                f"covenant: {len(covenant.enforced())} rules enforced, {len(unenforced)} NOT enforced; state in {state}",
+                file=sys.stderr,
+            )
+        else:
+            print(f"covenant: {len(covenant.enforced())} rules enforced; state in {state}", file=sys.stderr)
         print(json.dumps(session, indent=2))
         return 0
 
@@ -843,6 +943,10 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
         if args.command == "status":
             for c in runtime.covenant.clauses:
                 print(f"{c.id} {c.kind.value} [{c.status.value}] {c.checker}: {c.source_span!r}")
+            unenforced = [c for c in runtime.covenant.clauses if c.status.value == "unenforceable"]
+            if unenforced:
+                noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
+                print(f"WARNING: {noun} NOT enforced ({', '.join(c.id for c in unenforced)})")
             print(f"state: {runtime.state_dir}")
             print(f"trace: {len(runtime.trace)} events; blocks so far: {dict(runtime.block_counts)}")
             active_harnesses = [h["id"] for h in harnesses.harness_status(repo) if h["installed"]]
@@ -871,7 +975,15 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
                     print("covenant: commit only contains Covenant setup files; allowed", file=sys.stderr)
                     return 0
                 return _emit(Decision("commit", False, tampering))
-            decision = runtime.record(Commit() if args.name == "pre-commit" else Push())
+            if args.name == "pre-commit":
+                decision = runtime.record(Commit())
+            else:
+                from .verifiers import command_guard
+
+                stdin_text = "" if sys.stdin.isatty() else sys.stdin.read()
+                updates = command_guard.parse_pre_push_stdin(stdin_text)
+                remote = args.hook_args[0] if args.hook_args else None
+                decision = runtime.record(Push(remote=remote, updates=updates))
             return _emit(decision) if decision.reports else 0
         if args.command == "record":
             event: Event
