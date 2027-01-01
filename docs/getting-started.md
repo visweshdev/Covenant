@@ -65,10 +65,10 @@ If something is ambiguous, it asks at most three questions about specific things
 | Noninteractive setup | `--unattended --yes` to use conservative defaults and approve writing the file |
 
 > [!TIP]
-> Claude compilation picks the API when `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` is set.
-> You can also select `--backend claude-code` to use a logged-in Claude Code CLI.
-> For `0.1.3+`, install the `anthropic` extra (`pip install 'covenant-agents[anthropic]'`) to use the API. PyPI 0.1.2 bundles
-> the SDK. [Compatibility](compatibility.md)
+> You can compile with Anthropic (`ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, install the
+> `anthropic` extra with `pip install 'covenant-agents[anthropic]'`), OpenAI-compatible HTTP
+> (`OPENAI_API_KEY`), Google Gemini (`GEMINI_API_KEY`), or a logged-in CLI (`--backend claude-code`,
+> `codex-cli`, or `gemini-cli`). [Compatibility](compatibility.md)
 
 ## 3. Approve and start enforcing
 
@@ -78,13 +78,15 @@ Read the rules Covenant wrote to `covenant.yaml` ([what's in it](covenant-yaml.m
 covenant init
 ```
 
-This validates the file, installs Git and Claude Code hooks, and pins the approved rules for
-the task. Use `--local` to put Claude Code settings in `.claude/settings.local.json`, or
-`--no-claude` for Git-only setup.
+This validates the file, installs Git hooks and native hooks for detected agent harnesses
+(Claude Code, Cursor, Gemini CLI, Codex CLI, or GitHub Copilot / VS Code), and pins the
+approved rules for the task. Claude Code hooks are written to `.claude/settings.local.json`
+by default so machine-local paths aren't committed; pass `--shared` to write to
+`.claude/settings.json`, or `--harness none` / `--no-claude` for a Git-only setup.
 
-If the repository already has Git hooks, add Covenant to those hooks and run
-`covenant init --no-git`. The PyPI 0.1.2 installer replaces existing default hooks, so use
-`--no-git` to preserve them. [Manual Git hook setup](agents.md#git-hooks)
+If the repository already has Git hooks (or uses Husky / `core.hooksPath`), `covenant init`
+stops without overwriting them. Run `covenant init --no-git` and add `covenant hook pre-commit`
+and `covenant hook pre-push` to your existing hook scripts. [Manual Git hook setup](agents.md#git-hooks)
 
 ## 4. Let the agent work
 
@@ -149,15 +151,22 @@ When the work is done, write new rules for the next task (`covenant compile ...`
 
 ## Removing Covenant
 
-Remove the integration from the repository before uninstalling the package.
+Run `covenant uninstall` inside the repository before uninstalling the package:
 
-1. Remove Git hooks marked `Installed by covenant`. For manually integrated hooks, remove
-   the calls to `covenant hook` from your existing scripts.
-2. Remove the Covenant hook entries from `.claude/settings.json` or `.claude/settings.local.json`.
-3. If you also want to remove task history, find that repository's state directory with
-   `covenant status`. Keep `covenant.yaml` if your CI workflow still uses it.
-4. Run `pipx uninstall covenant-agents` or `python -m pip uninstall covenant-agents`, matching
-   your install method.
+```bash
+covenant uninstall              # removes Covenant's Git hooks and agent hooks (keeps covenant.yaml)
+covenant uninstall --purge      # also removes this repo's state and history directory
+```
+
+`covenant uninstall` leaves non-Covenant Git hooks and your other harness settings untouched.
+Then uninstall the package:
+
+```bash
+pipx uninstall covenant-agents  # or: python -m pip uninstall covenant-agents
+```
+
+If you uninstall the package before running `covenant uninstall`, Covenant's Git hooks detect
+that the package is missing and print the exact removal command (`rm -f .git/hooks/pre-commit .git/hooks/pre-push`).
 
 ---
 

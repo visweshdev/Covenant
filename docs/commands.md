@@ -29,7 +29,8 @@ These go before the command: `covenant --repo ../api status`.
 | `covenant packs` | Lists the rule packs and what's in them | |
 | `covenant suggest` | Proposes rules from the repo's history | `--github`, `--limit N` (default 500) |
 | `covenant validate` | Checks `covenant.yaml` without starting anything | |
-| `covenant init` | Validates, installs git and native agent hooks, starts a task | `--harness auto\|all\|none\|claude\|cursor\|gemini\|codex\|copilot` (repeatable), `--local`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
+| `covenant init` | Validates, installs git and native agent hooks, starts a task | `--harness auto\|all\|none\|claude\|cursor\|gemini\|codex\|copilot` (repeatable), `--local` (default), `--shared`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
+| `covenant uninstall` | Removes Covenant's Git hooks and agent hooks from this repo and stops its daemon | `--purge` / `--remove-state` |
 | `covenant start` | Approves the current `covenant.yaml` and begins a fresh task | |
 | `covenant amend "<instruction>"` | Adds rules mid-task and keeps existing history | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run` |
 
@@ -63,8 +64,8 @@ combine the pack with a real instruction.
 | `covenant serve` | Runs the hook server | `--port` (8787), `--bind` (127.0.0.1), `--url`, `--install` or `--start-task` (current source) |
 | `covenant sandbox [-- CMD]` | Runs the agent in Docker with an allowlisted HTTP(S) proxy and separate hook state | `--allow HOST` (repeatable), `--print` |
 | `covenant install-hooks` | Installs only the git hooks | |
-| `covenant install-harness NAME` | Installs native hooks for `claude`, `cursor`, `gemini`, `codex`, `copilot`, or `all` | `--local`, `--no-fast-hooks` |
-| `covenant install-claude` | Alias for `covenant install-harness claude` | `--local`, `--no-fast-hooks` |
+| `covenant install-harness NAME` | Installs native hooks for `claude`, `cursor`, `gemini`, `codex`, `copilot`, or `all` | `--local` (default), `--shared`, `--no-fast-hooks` |
+| `covenant install-claude` | Alias for `covenant install-harness claude` | `--local` (default), `--shared`, `--no-fast-hooks` |
 | `covenant hook pre-commit\|pre-push` | What the git hooks run; call it from another hook manager | |
 | `covenant agent-hook HARNESS` | What native agent hooks run (`claude`, `cursor`, `gemini`, `codex`, `copilot`; reads JSON on stdin) | |
 | `covenant claude-hook` | Alias for `covenant agent-hook claude` | |
@@ -132,9 +133,9 @@ agent command's exit status after a successful launch. Inspect the report produc
 |---|---|
 | `covenant.yaml` | The rules ([reference](covenant-yaml.md)) |
 | `.git/hooks/pre-commit`, `pre-push` | The git hooks |
-| `.claude/settings.json` (or `settings.local.json`) | Claude Code hooks |
+| `.claude/settings.local.json` (default; or `settings.json` with `--shared`) | Claude Code hooks |
 | `.cursor/hooks.json`, `.gemini/settings.json`, `.codex/hooks.json`, `.github/hooks/covenant.json` | Native hooks for Cursor, Gemini CLI, Codex CLI, and GitHub Copilot / VS Code |
-| `~/.covenant/workspaces/<repo>-<hash>/` | The task's state: `session.json`, `trace.jsonl`, `reports.jsonl`, the approved rules, snapshots, `history/` (last 30 tasks) |
+| `~/.covenant/workspaces/<repo>-<hash>/` | The task's state: `session.json`, `trace.jsonl`, `reports.jsonl`, the approved rules, snapshots, `backups/` (copies saved before any rollback), `history/` (last 30 tasks) |
 | `refs/covenant/snapshots/*` (in the repo) | Local restore refs outside ordinary branch pushes |
 | `<state-dir>/sandbox/` | Generated Compose configuration, hook files and local hook token |
 | `~/.covenant/alerts.yaml` | Alert settings ([format](tools.md#alerts)) |

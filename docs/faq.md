@@ -69,8 +69,9 @@ on the rule. The Python check takes `package` and `root` (and checks `src/`, rep
 <details>
 <summary><b>Is it safe to commit <code>covenant.yaml</code>?</b></summary>
 
-Yes, and you should: CI reads it from the base commit. Use `covenant init --local` if you'd
-rather not commit the Claude Code hook settings.
+Yes, and you should: CI reads it from the base commit. `covenant init` writes Claude Code
+hooks to `.claude/settings.local.json` by default so machine-local paths aren't committed
+(pass `--shared` if you explicitly want `.claude/settings.json`).
 </details>
 
 <details>
