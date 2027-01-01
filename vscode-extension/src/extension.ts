@@ -74,7 +74,7 @@ function detectLocalEnvironment(repo: string): { isGitRepo: boolean; gitHooksIns
   const gitHooksInstalled = Boolean(preCommit && preCommit.includes("Installed by covenant"));
 
   const specs: { id: string; label: string; config_path: string; files: string[]; dir: string }[] = [
-    { id: "claude", label: "Claude Code", config_path: ".claude/settings.json", files: [".claude/settings.json", ".claude/settings.local.json"], dir: ".claude" },
+    { id: "claude", label: "Claude Code", config_path: ".claude/settings.local.json", files: [".claude/settings.local.json", ".claude/settings.json"], dir: ".claude" },
     { id: "cursor", label: "Cursor", config_path: ".cursor/hooks.json", files: [".cursor/hooks.json"], dir: ".cursor" },
     { id: "gemini", label: "Gemini CLI", config_path: ".gemini/settings.json", files: [".gemini/settings.json"], dir: ".gemini" },
     { id: "codex", label: "Codex CLI", config_path: ".codex/hooks.json", files: [".codex/hooks.json"], dir: ".codex" },

@@ -152,4 +152,10 @@ def render_summary(result: CompileResult) -> str:
             lines.append(f"      assumes {a}")
     for issue in result.issues:
         lines.append(str(issue))
+    unenforced = [c for c in cov.clauses if c.status is ClauseStatus.UNENFORCEABLE]
+    if unenforced:
+        noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
+        items = ", ".join(f"{c.id} ({c.source_span!r})" for c in unenforced)
+        lines.append("")
+        lines.append(f"WARNING: {noun} NOT enforced: {items}")
     return "\n".join(lines)

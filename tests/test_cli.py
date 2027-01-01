@@ -59,7 +59,7 @@ def test_committing_only_setup_files_needs_no_tests(mylib_repo, tmp_path):
     assert cli(mylib_repo, state, "install-hooks").returncode == 0
     assert cli(mylib_repo, state, "install-claude").returncode == 0
     assert cli(mylib_repo, state, "start").returncode == 0
-    git(mylib_repo, "add", ".claude/settings.json")
+    git(mylib_repo, "add", ".claude/settings.local.json")
     setup = git(mylib_repo, "commit", "-qm", "add covenant hooks")
     assert setup.returncode == 0, setup.stderr
     (mylib_repo / "notes.txt").write_text("x\n")
