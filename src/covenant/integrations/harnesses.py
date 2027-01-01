@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -86,6 +87,48 @@ def harness_status(repo: Path) -> list[dict[str, Any]]:
             "config_path": config_rel,
         })
     return out
+
+
+def uninstall_json_hooks(
+    paths: list[Path],
+    predicate: Callable[[dict[str, Any]], bool],
+    *,
+    remove_if_keys_subset: set[str] | None = None,
+) -> list[Path]:
+    """Remove matching Covenant hook entries from JSON config files, preserving user config."""
+    removed: list[Path] = []
+    for path in paths:
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8") or "{}")
+        except (OSError, ValueError):
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
+            continue
+        hooks = data["hooks"]
+        changed = False
+        for event in list(hooks):
+            entries = hooks[event]
+            if not isinstance(entries, list):
+                continue
+            kept = [item for item in entries if not (isinstance(item, dict) and predicate(item))]
+            if len(kept) != len(entries):
+                changed = True
+            if kept:
+                hooks[event] = kept
+            else:
+                del hooks[event]
+        if not changed:
+            continue
+        if not hooks:
+            del data["hooks"]
+        if not data or (remove_if_keys_subset is not None and set(data) <= remove_if_keys_subset):
+            path.unlink(missing_ok=True)
+        else:
+            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        removed.append(path)
+    return removed
 
 
 def uninstall_all(repo: Path) -> list[Path]:

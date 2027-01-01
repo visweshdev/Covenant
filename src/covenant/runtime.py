@@ -229,9 +229,14 @@ class Runtime:
             files = self.snapshotter.take(self.effect_monitors)
             shutil.rmtree(self.state_dir / "sqlite", ignore_errors=True)
             databases = sum(sqlite_guard.Snapshot(self.state_dir, c).take(c, self.repo_root) for c in self.sqlite_clauses)
+            try:
+                start_head: str | None = self._git_rev_parse("HEAD")
+            except ValueError:
+                start_head = None
             self.session = {
                 "started_at": datetime.now(UTC).isoformat(),
                 "repo": str(self.repo_root),
+                "start_head": start_head,
                 "baselines": baselines,
                 "snapshot_files": files,
                 "snapshot_databases": databases,
@@ -503,9 +508,40 @@ class Runtime:
                 + self._sqlite_reports()
                 + self._semantic_reports()
             )
+            if checkpoint == "task-end":
+                reports += self._bypassed_commit_reports()
             decision = Decision(f"check:{checkpoint}", not any(not is_resolved(r) for r in reports), reports)
             self._log(decision)
             return decision
+
+    def _bypassed_commit_reports(self) -> list[ViolationReport]:
+        """Catch commits made behind Covenant's back (e.g. via `--no-verify`) at task end."""
+        start_head = self.session.get("start_head")
+        if not start_head or not self.trace_monitors:
+            return []
+        res = subprocess.run(
+            ["git", "-C", str(self.repo_root), "rev-list", "--count", f"{start_head}..HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            return []
+        try:
+            actual_commits = int(res.stdout.strip())
+        except ValueError:
+            return []
+        recorded_commits = sum(1 for e in self.trace if e.type == "commit")
+        if actual_commits <= recorded_commits:
+            return []
+        reports: list[ViolationReport] = []
+        for clause, monitor in self.trace_monitors:
+            ok, _ = monitor.peek(Commit())
+            if not ok:
+                report = self._trace_report(clause, Commit())
+                report.evidence["bypassed_commits"] = actual_commits - recorded_commits
+                reports.append(report)
+        return reports
 
     @property
     def test_commands(self) -> list[str]:

@@ -175,37 +175,9 @@ class GeminiCliAdapter:
         return path
 
     def uninstall(self, repo: Path) -> list[Path]:
-        path = self.config_paths(repo)[0]
-        if not path.is_file():
-            return []
-        try:
-            data = json.loads(path.read_text(encoding="utf-8") or "{}")
-        except (OSError, ValueError):
-            return []
-        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
-            return []
-        hooks = data["hooks"]
-        changed = False
-        for event in list(hooks):
-            groups = hooks[event]
-            if not isinstance(groups, list):
-                continue
-            kept = [g for g in groups if not (isinstance(g, dict) and _is_ours(g))]
-            if len(kept) != len(groups):
-                changed = True
-            if kept:
-                hooks[event] = kept
-            else:
-                del hooks[event]
-        if not changed:
-            return []
-        if not hooks:
-            del data["hooks"]
-        if data:
-            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        else:
-            path.unlink(missing_ok=True)
-        return [path]
+        from .harnesses import uninstall_json_hooks
+
+        return uninstall_json_hooks(self.config_paths(repo), _is_ours)
 
 
 def _is_ours(group: dict[str, Any]) -> bool:

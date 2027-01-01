@@ -55,6 +55,7 @@ def _parser() -> argparse.ArgumentParser:
     comp.add_argument("--answer", action="append", default=[], metavar="Q1=2", help="answer a question (1-based option)")
     comp.add_argument("--unattended", action="store_true", help="ask nothing; take the conservative reading")
     comp.add_argument("--yes", action="store_true", help="write the file without asking for approval")
+    comp.add_argument("--strict", action="store_true", help="exit 3 if any compiled rule is unenforceable")
     comp.add_argument("--dry-run", action="store_true", help="print the result without writing it")
     comp.add_argument("--format", choices=["text", "json"], default="text", help="json: machine-readable dry run (for editors)")
     amend = sub.add_parser("amend", help="add rules to the Covenant mid-task, keeping the task's history")
@@ -109,6 +110,7 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument("--shared", dest="local", action="store_false",
                       help="write Claude hooks to shared .claude/settings.json instead of settings.local.json")
     init.add_argument("--no-fast-hooks", action="store_true", help="start a fresh Python per hook instead of using the daemon")
+    init.add_argument("--strict", action="store_true", help="refuse to start if any rule in covenant.yaml is unenforceable")
     uninst = sub.add_parser("uninstall", help="remove Covenant's Git hooks and agent hooks from this repo")
     uninst.add_argument("--purge", "--remove-state", dest="purge", action="store_true",
                         help="also delete this repo's Covenant state and history directory")
@@ -678,6 +680,8 @@ def _compile(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
                                      review=not (args.offline or args.no_review), packs=args.pack)
     except (CompileError, ValueError) as exc:
         print(f"covenant: {exc}", file=sys.stderr)
+        if not args.offline and "--offline" not in str(exc):
+            print("covenant: tip: pass --offline to compile without an LLM backend.", file=sys.stderr)
         return 3
     if args.command == "amend":
         print(render_summary(result), file=sys.stderr)
@@ -699,6 +703,11 @@ def _compile(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
     if result.errors:
         print("\ncovenant: fix the errors above before using this Covenant.", file=sys.stderr)
         return 3
+    if getattr(args, "strict", False):
+        unenforced = [c for c in result.covenant.clauses if c.status.value == "unenforceable"]
+        if unenforced:
+            print("\ncovenant: --strict rejected unenforceable rule(s); remove or rewrite them.", file=sys.stderr)
+            return 3
     if covenant_path.exists() and not args.yes:
         print(f"\nnote: {covenant_path} exists and will be replaced.", file=sys.stderr)
     if not args.yes:
@@ -906,6 +915,12 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             print(issue, file=sys.stderr)
         if errors:
             return 3
+        unenforced = [c for c in covenant.clauses if c.status.value == "unenforceable"]
+        if args.strict and unenforced:
+            noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
+            items = ", ".join(f"{c.id} ({c.source_span!r})" for c in unenforced)
+            print(f"covenant: --strict refused init because {noun} NOT enforced: {items}", file=sys.stderr)
+            return 3
         if not args.no_git and _install_git_hooks(repo, covenant_path, args.state_dir):
             return 3
         selected = _select_init_harnesses(repo, args.harness, args.no_claude)
@@ -913,7 +928,13 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             _install_harnesses(repo, selected, args.state_dir, args.local, not args.no_fast_hooks)
         session = Runtime(covenant, repo, args.state_dir, covenant_path=covenant_path).start()
         state = args.state_dir or default_state_dir(repo)
-        unenforced = [c for c in covenant.clauses if c.status.value == "unenforceable"]
+        missing_harnesses = [harnesses.get_harness(h).label for h in harnesses.HARNESS_NAMES if h not in selected]
+        if missing_harnesses:
+            print(
+                f"covenant: note: hooks are not installed for {', '.join(missing_harnesses)} "
+                "(run `covenant init --harness all` if you use them).",
+                file=sys.stderr,
+            )
         if unenforced:
             noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
             items = ", ".join(f"{c.id} ({c.source_span!r})" for c in unenforced)

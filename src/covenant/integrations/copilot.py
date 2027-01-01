@@ -78,7 +78,11 @@ class CopilotAdapter:
         return [repo / ".github" / "hooks" / "covenant.json"]
 
     def detect(self, repo: Path) -> bool:
-        return (repo / ".github" / "hooks").is_dir() or (repo / ".github" / "copilot-instructions.md").is_file()
+        return (
+            (repo / ".github" / "hooks").is_dir()
+            or (repo / ".github" / "copilot-instructions.md").is_file()
+            or (repo / ".vscode").is_dir()
+        )
 
     def is_installed(self, repo: Path) -> bool:
         path = self.config_paths(repo)[0]

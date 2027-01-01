@@ -11,7 +11,6 @@ Nothing is sent anywhere; it is all local git (plus gh, when asked).
 
 from __future__ import annotations
 
-import json
 import re
 import shutil
 import subprocess
@@ -160,7 +159,3 @@ def render(found: list[Suggestion]) -> str:
     lines += ["", "To use them:", f'  covenant amend "{sentence}"', "or, for a new task:",
               f'  covenant compile "<your task>. {sentence}"']
     return "\n".join(lines)
-
-
-def as_json(found: list[Suggestion]) -> str:
-    return json.dumps([s.__dict__ for s in found], indent=2)

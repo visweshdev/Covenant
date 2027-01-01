@@ -179,9 +179,13 @@ class ClaudeCodeExtractor:
             raise CompileError(f"Claude Code failed (exit {r.returncode}): {detail or 'no output'}") from None
         if out.get("is_error"):
             message = str(out.get("result") or out.get("api_error_status") or "unknown error")
-            if "login" in message.lower():
-                raise CompileError("Claude Code isn't logged in. Run `claude` and /login, set ANTHROPIC_API_KEY, or use --offline.")
-            raise CompileError(f"Claude Code reported an error: {message}")
+            low = message.lower()
+            if any(k in low for k in ("login", "authenticate", "oauth", "not logged in", "expired")):
+                raise CompileError(
+                    f"Claude Code isn't logged in or authentication failed ({message}). "
+                    "Run `claude` and /login, set an API key, or pass --offline to compile without an LLM."
+                )
+            raise CompileError(f"Claude Code reported an error: {message} (pass --offline to compile without an LLM).")
         data = out.get("structured_output")
         if data is None:
             raise CompileError("Claude Code returned no structured extraction; try again or use --offline.")

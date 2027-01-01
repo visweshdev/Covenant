@@ -24,6 +24,6 @@ if ($LASTEXITCODE -ne 0) { exit 1 }
 
 Write-Host ""
 Write-Host "Done. In a repo:"
-Write-Host '  covenant compile --pack safe-refactor "what you want the agent to do"'
+Write-Host '  covenant compile --offline --pack safe-refactor "what you want the agent to do"'
 Write-Host "  covenant init"
 Write-Host "(Open a new terminal if 'covenant' isn't found yet.)"

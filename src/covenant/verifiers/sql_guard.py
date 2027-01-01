@@ -17,7 +17,6 @@ the agent is expected to change rows, just not wipe them.
 from __future__ import annotations
 
 import re
-import shlex
 from pathlib import Path
 
 CLIENTS = re.compile(
@@ -100,10 +99,3 @@ def in_tool_input(tool_input: dict) -> list[tuple[str, str]]:
         elif key.lower() in SQL_FIELDS and isinstance(value, list):
             hits += [h for v in value if isinstance(v, str) for h in destructive(v)]
     return hits
-
-
-def split_words(command: str) -> list[str]:
-    try:
-        return shlex.split(command, posix=True)
-    except ValueError:
-        return command.split()

@@ -7,12 +7,22 @@
 ## Get started
 
 Use VS Code 1.100 or later and install Covenant in a Python 3.11+ environment the editor can
-access.
+access:
 
 ```bash
-python -m pip install covenant-agents
-python -m covenant --version
+pipx install covenant-agents        # or: python -m pip install covenant-agents
+covenant --version
 ```
+
+Install the VS Code extension by downloading the latest `.vsix` from
+[GitHub Releases](https://github.com/visweshdev/Covenant/releases/latest) (for example,
+`covenant-0.1.4.vsix`) and running:
+
+```bash
+code --install-extension covenant-0.1.4.vsix
+```
+
+(Or in VS Code: **Extensions → `...` → Install from VSIX...**.)
 
 1. Open a trusted Git repository folder and select **Covenant** in the Activity Bar.
    In a multi-root workspace, use **Switch Folder** to choose where to check or write rules.

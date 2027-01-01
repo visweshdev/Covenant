@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from ..feedback import ViolationReport
 from ..monitors.effects import normalize_path
 from ..paths import control_paths, is_under
 from ..runtime import Decision, Runtime
+from ..verifiers.command_guard import expand_shell_command
 
 MAX_REASON = 9000
 
@@ -29,11 +31,25 @@ ToolKind = Literal["shell", "file_write", "web", "mcp", "other"]
 _GIT_ACTION = re.compile(
     r"(?:^|[;&|(`\s])git(?:\s+(?:-[cC]\s+\S+|--git-dir(?:=|\s+)\S+|--work-tree(?:=|\s+)\S+|--?[\w-]+(?:=\S+)?))*\s+(commit|push)\b"
 )
-_BYPASS = re.compile(r"--no-verify|core\.hooksPath|disableAllHooks|\bgit\b[^;&|]*\bcommit\b[^;&|]*\s-n\b")
+_BYPASS = re.compile(
+    r"--no-verify|core\.hooksPath|disableAllHooks|"
+    r"\bgit\b[^;&|]*\bcommit\b[^;&|]*\s-[a-zA-Z]*n[a-zA-Z]*\b"
+)
+_HOOK_API_SPOOF = re.compile(
+    r"\bCOVENANT_HOOK_TOKEN\b|\bserver-token\b|\bdaemon\.json\b|"
+    r"https?://(?:hooks|127\.0\.0\.1|localhost)(?::\d+)?/(?:hook(?:/\w+)?|git/pre-(?:commit|push)|shutdown)\b",
+    re.IGNORECASE,
+)
 _WRITES = re.compile(
     r"(>|\brm\b|\bmv\b|\bcp\b|\bsed\s+-i|\btee\b|\bchmod\b|\btruncate\b|\bdel\b|\bln\b|\bdd\b|"
-    r"Remove-Item|Set-Content|Out-File|Move-Item|Copy-Item|\bunlink\b|\.write_text|\.unlink|os\.remove|shutil\.)"
+    r"Remove-Item|Set-Content|Out-File|Move-Item|Copy-Item|\bunlink\b|\.write_text|\.write_bytes|"
+    r"\.unlink|os\.remove|shutil\.(?:rmtree|move)|open\([^)]*['\"][wa])"
 )
+_DELETES = re.compile(r"\b(?:rm|del|unlink|Remove-Item)\b|os\.remove|shutil\.rmtree|\.unlink", re.IGNORECASE)
+_TRUNCATES = re.compile(r"\btruncate\b|(?<!>)>\s*[^\s>&]", re.IGNORECASE)
+_REDIRECT_TARGET = re.compile(r"(?:^|[^0-9&])>>?\s*(['\"]?)([^\s;&|'\"]+)\1")
+_SINGLE_QUOTED = re.compile(r"'([^'\n]+)'")
+_DOUBLE_QUOTED = re.compile(r'"([^"\n]+)"')
 _PATCH_PATH = re.compile(r"^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s*(.+?)\s*$|^\*\*\*\s+Move\s+to:\s*(.+?)\s*$", re.MULTILINE)
 
 
@@ -124,6 +140,10 @@ class HookEngine:
             else:
                 self.rt.start(session_meta)
         rules = len(self.rt.covenant.enforced())
+        unenforced = [c for c in self.rt.covenant.clauses if c.status.value == "unenforceable"]
+        if unenforced:
+            noun = "1 rule is" if len(unenforced) == 1 else f"{len(unenforced)} rules are"
+            notes.append(f"WARNING: {noun} NOT enforced ({', '.join(c.id for c in unenforced)}).")
         return HookOutcome(
             event_kind="session_start",
             allow=True,
@@ -187,13 +207,22 @@ class HookEngine:
             return None
         if event.tool_kind == "shell":
             command = event.command
-            if _BYPASS.search(command):
+            expanded = expand_shell_command(command)
+            if _BYPASS.search(command) or _BYPASS.search(expanded):
                 return HookOutcome(
                     event_kind="pre_tool",
                     allow=False,
                     block_reason="Covenant: commands that skip or redirect git hooks or disable hooks are not allowed.",
                 )
-            if _WRITES.search(command) and self._mentions_control_path(command):
+            if _HOOK_API_SPOOF.search(command) or _HOOK_API_SPOOF.search(expanded):
+                return HookOutcome(
+                    event_kind="pre_tool",
+                    allow=False,
+                    block_reason="Covenant: reading hook tokens or calling the Covenant hook server directly is not allowed.",
+                )
+            if (_WRITES.search(command) or _WRITES.search(expanded)) and (
+                self._mentions_control_path(command) or self._mentions_control_path(expanded)
+            ):
                 return HookOutcome(
                     event_kind="pre_tool",
                     allow=False,
@@ -202,7 +231,12 @@ class HookEngine:
             reports = self.rt.command_reports(command)
             if reports:
                 return self._refuse("Covenant refused this command", reports)
-            for action in git_actions(command):
+            if _WRITES.search(command) or _WRITES.search(expanded):
+                protected_reports = self._shell_write_reports(expanded)
+                if protected_reports:
+                    return self._refuse("Covenant denied this command", protected_reports)
+            actions = list(dict.fromkeys(git_actions(command) + git_actions(expanded)))
+            for action in actions:
                 decision = self.rt.record(Commit() if action == "commit" else Push(), dry_run=True)
                 if not decision.allowed:
                     return HookOutcome(
@@ -211,6 +245,53 @@ class HookEngine:
                         block_reason=self.render(f"Covenant blocked git {action}", decision.blocking),
                     )
         return None
+
+    def _shell_write_reports(self, command: str) -> list[ViolationReport]:
+        """Check file/directory targets of mutating shell commands against protected paths and scope rules."""
+        candidates: list[str] = []
+        for _, target in _REDIRECT_TARGET.findall(command):
+            if target and target != "/dev/null" and not target.startswith("&"):
+                candidates.append(target)
+        for quoted in _SINGLE_QUOTED.findall(command) + _DOUBLE_QUOTED.findall(command):
+            if "/" in quoted or "\\" in quoted or (self.rt.repo_root / quoted).exists():
+                candidates.append(quoted)
+        try:
+            tokens = shlex.split(command, posix=True)
+        except ValueError:
+            tokens = command.split()
+        for tok in tokens:
+            cleaned = tok.strip(";,|&()<>'\"")
+            if not cleaned or cleaned.startswith("-") or cleaned in ("/dev/null", ".", ".."):
+                continue
+            if "/" in cleaned or "\\" in cleaned or (self.rt.repo_root / cleaned).exists():
+                candidates.append(cleaned)
+
+        default_op = "delete" if _DELETES.search(command) else ("truncate" if _TRUNCATES.search(command) else "overwrite")
+        seen: set[str] = set()
+        for raw in candidates:
+            rel = normalize_path(raw, self.rt.repo_root)
+            if not rel or rel in seen or rel.startswith(("~", "/")) or re.match(r"^[A-Za-z]:", rel):
+                continue
+            seen.add(rel)
+            full = self.rt.repo_root / rel
+            targets_to_check: list[tuple[str, str]] = []
+            if full.is_dir():
+                targets_to_check.append((default_op, f"{rel.rstrip('/')}/__dir__"))
+                for child in list(full.rglob("*"))[:5]:
+                    if child.is_file():
+                        targets_to_check.append((default_op, normalize_path(str(child), self.rt.repo_root)))
+            else:
+                op = default_op if (full.exists() or default_op == "delete") else "write"
+                targets_to_check.append((op, rel))
+            for op, target in targets_to_check:
+                reports = self.rt.would_violate(Effect(op=op, target=target))
+                if reports:
+                    return reports
+            if not full.is_dir():
+                scope_reps = self.rt.scope_reports(rel)
+                if scope_reps:
+                    return scope_reps
+        return []
 
     def post_tool(self, event: NormalizedEvent) -> HookOutcome:
         if event.tool_kind == "file_write":

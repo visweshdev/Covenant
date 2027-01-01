@@ -20,7 +20,6 @@ import re
 import subprocess
 import tokenize
 from collections import Counter
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -539,20 +538,6 @@ def _is_comment(ext: str, text: str) -> bool:
     if ext in (".py", ".rb"):
         return s.startswith(("#", ">>> ", "... "))
     return s.startswith(("//", "/*", "* ", "*\t")) or s == "*"
-
-
-def _line_check(clause: Clause, repo: Path, baseline: str | None, match: Callable[[str, str], str | None],
-                hint: str, skip_tests: bool) -> list[ViolationReport]:
-    reports = []
-    for c in changes(repo, _base(clause, baseline), clause.params.get("exclude")):
-        if skip_tests and is_test_file(c.path):
-            continue
-        for lineno, text in c.added_lines():
-            found = match(c.path, text)
-            if found:
-                reports.append(_report(clause, hint.format(path=c.path, line=lineno),
-                                       target=c.path, line=lineno, code=text.strip()[:120], kind=found))
-    return reports
 
 
 def no_debug_code(clause: Clause, repo: Path, baseline: str | None = None) -> list[ViolationReport]:

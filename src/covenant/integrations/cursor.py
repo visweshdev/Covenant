@@ -194,37 +194,9 @@ class CursorAdapter:
         return path
 
     def uninstall(self, repo: Path) -> list[Path]:
-        path = self.config_paths(repo)[0]
-        if not path.is_file():
-            return []
-        try:
-            data = json.loads(path.read_text(encoding="utf-8") or "{}")
-        except (OSError, ValueError):
-            return []
-        if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
-            return []
-        hooks = data["hooks"]
-        changed = False
-        for event in list(hooks):
-            entries = hooks[event]
-            if not isinstance(entries, list):
-                continue
-            kept = [e for e in entries if not (isinstance(e, dict) and _is_ours(e))]
-            if len(kept) != len(entries):
-                changed = True
-            if kept:
-                hooks[event] = kept
-            else:
-                del hooks[event]
-        if not changed:
-            return []
-        if not hooks:
-            del data["hooks"]
-        if set(data) <= {"version"}:
-            path.unlink(missing_ok=True)
-        else:
-            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        return [path]
+        from .harnesses import uninstall_json_hooks
+
+        return uninstall_json_hooks(self.config_paths(repo), _is_ours, remove_if_keys_subset={"version"})
 
 
 def _is_ours(entry: dict[str, Any]) -> bool:

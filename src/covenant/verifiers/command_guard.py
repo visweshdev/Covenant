@@ -83,36 +83,106 @@ CATEGORIES: dict[str, tuple[str, str, str]] = {
                         "Don't drop, truncate or wipe tables; change rows with a WHERE, or ask the human"),
 }
 _SAFE_ENV = re.compile(r"\.env(?:\.[\w-]+)*\.(?:example|sample|template|dist)\b")
+_POSIX_ASSIGN = re.compile(
+    r"""(?:^|[;&|\n]\s*|\bexport\s+)(?P<name>[A-Za-z_][A-Za-z0-9_]*)=(?P<val>"[^"\n]*"|'[^'\n]*'|[^\s;&|\n]+)"""
+)
+_PS_ASSIGN = re.compile(
+    r"""(?:^|[;\n]\s*)\$(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<val>"[^"\n]*"|'[^'\n]*'|[^\s;\n]+)"""
+)
+_VAR_REF = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)")
+_FLAG_BACKSLASH = re.compile(r"(--[A-Za-z0-9_-]*)\\([A-Za-z0-9_-]+)")
+
+
+def _unquote(val: str) -> str:
+    if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+        return val[1:-1]
+    return val
+
+
+def expand_shell_command(command: str) -> str:
+    """Normalize simple shell obfuscations before pattern matching.
+
+    Resolves static variable assignments (`F=--force; git push $F`, `$F = "--force"`),
+    quote-splicing (`--fo""rce`, `--no''-verify`), and backslash-splicing inside flags
+    (`--fo\\rce`) while leaving Windows file paths intact.
+    """
+    if not command:
+        return command
+    text = command.replace('""', "").replace("''", "")
+    text = re.sub(r'(?<=[A-Za-z0-9_-])"([^"\s;&|]+)"(?=[A-Za-z0-9_-])', r"\1", text)
+    text = re.sub(r"(?<=[A-Za-z0-9_-])'([^'\s;&|]+)'(?=[A-Za-z0-9_-])", r"\1", text)
+    text = re.sub(r"\bg\\it\b", "git", text)
+    for _ in range(4):
+        updated = _FLAG_BACKSLASH.sub(r"\1\2", text)
+        if updated == text:
+            break
+        text = updated
+
+    env: dict[str, str] = {}
+    for _ in range(3):
+        for rx in (_POSIX_ASSIGN, _PS_ASSIGN):
+            for match in rx.finditer(text):
+                val = _unquote(match.group("val"))
+                if val:
+                    env[match.group("name")] = val
+        if not env:
+            break
+
+        def _replace(match: re.Match[str]) -> str:
+            key = match.group(1) or match.group(2)
+            return env.get(key, match.group(0))
+
+        replaced = _VAR_REF.sub(_replace, text)
+        if replaced == text:
+            break
+        text = replaced
+    # Unquote standalone quoted CLI flags (`git push "--force"` or `git push "$F"` -> `git push --force`).
+    text = re.sub(r"""(?<=\s)['"](-{1,2}[A-Za-z0-9_-]+(?:=[^'"\s]+)?)['"](?=\s|$|[;&|])""", r"\1", text)
+    return text
 
 
 def matches(clause: Clause, command: str, repo: Path | None = None) -> list[tuple[str, str, str]]:
     """(category, what it is, hint) for each denied category the command hits."""
-    hits = []
+    expanded = expand_shell_command(command)
+    variants = [command] if expanded == command else [command, expanded]
+    hits: list[tuple[str, str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(cat: str, what: str, hint: str) -> None:
+        if (cat, what) not in seen:
+            seen.add((cat, what))
+            hits.append((cat, what, hint))
+
     for name in clause.params.get("deny", []):
         spec = CATEGORIES.get(name)
         if not spec:
             continue
         what, rx, hint = spec
         if name == "destructive_sql":
-            for kind, statement in sql_guard.in_command(command, repo):
-                hits.append((name, f"SQL that {sql_guard.WHAT[kind]}: {statement[:120]}", hint))
+            for candidate in variants:
+                for kind, statement in sql_guard.in_command(candidate, repo):
+                    add(name, f"SQL that {sql_guard.WHAT[kind]}: {statement[:120]}", hint)
             continue
         if name == "network" and "allow_hosts" in clause.params:
             allowed = clause.params["allow_hosts"]
-            blocked = network.blocked_hosts(command, allowed, repo)
-            if blocked is None:
-                hits.append((name, "network access to a destination Covenant can't work out",
-                             f"Only {', '.join(allowed)} may be reached; write the full URL, or ask the human"))
-            elif blocked:
-                hits.append((name, f"network access to {', '.join(blocked)}",
-                             f"Only {', '.join(allowed)} may be reached in this task; ask the human to allow more"))
+            for candidate in variants:
+                blocked = network.blocked_hosts(candidate, allowed, repo)
+                if blocked is None:
+                    add(name, "network access to a destination Covenant can't work out",
+                        f"Only {', '.join(allowed)} may be reached; write the full URL, or ask the human")
+                elif blocked:
+                    add(name, f"network access to {', '.join(blocked)}",
+                        f"Only {', '.join(allowed)} may be reached in this task; ask the human to allow more")
             continue
-        text = _SAFE_ENV.sub("", command) if name == "read_secrets" else command
-        if re.search(rx, text, re.IGNORECASE if name != "recursive_delete" else 0):
-            hits.append((name, what, hint))
+        flags = re.IGNORECASE if name != "recursive_delete" else 0
+        for candidate in variants:
+            text = _SAFE_ENV.sub("", candidate) if name == "read_secrets" else candidate
+            if re.search(rx, text, flags):
+                add(name, what, hint)
+                break
     for rx in clause.params.get("patterns", []):
-        if re.search(rx, command):
-            hits.append(("pattern", f"a command matching {rx}", "This command isn't allowed in this task; ask the human"))
+        if any(re.search(rx, candidate) for candidate in variants):
+            add("pattern", f"a command matching {rx}", "This command isn't allowed in this task; ask the human")
     return hits
 
 

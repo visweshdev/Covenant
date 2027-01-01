@@ -293,12 +293,9 @@ def http_hooks_settings(url: str, token: str) -> dict[str, Any]:
 
 
 def _ours(group: dict[str, Any]) -> bool:
-    from .integrations.claude_code import _is_ours
+    from .integrations.claude_code import _is_ours_or_http
 
-    if _is_ours(group):
-        return True
-    return any(h.get("type") == "http" and str(h.get("url", "")).endswith("/hook")
-               and str(h.get("headers", {}).get("Authorization", "")).startswith("Bearer ") for h in group.get("hooks", []))
+    return _is_ours_or_http(group)
 
 
 def git_hook_install_dir(repo: Path) -> Path:

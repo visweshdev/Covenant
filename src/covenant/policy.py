@@ -196,7 +196,3 @@ def load(covenant_path: Path) -> tuple[Covenant, list[Path]]:
     covenant = Covenant.load(covenant_path)
     merged, used = resolve(covenant, disk_reader, str(covenant_path.resolve().parent))
     return merged, [Path(p) for p in used]
-
-
-def file_hash(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "<missing>"

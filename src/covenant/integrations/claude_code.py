@@ -191,39 +191,9 @@ class ClaudeAdapter:
         return install(repo, target, state_dir=state_dir, fast=fast)
 
     def uninstall(self, repo: Path) -> list[Path]:
-        removed: list[Path] = []
-        for path in self.config_paths(repo):
-            if not path.is_file():
-                continue
-            try:
-                data = json.loads(path.read_text(encoding="utf-8") or "{}")
-            except (OSError, ValueError):
-                continue
-            if not isinstance(data, dict) or not isinstance(data.get("hooks"), dict):
-                continue
-            hooks = data["hooks"]
-            changed = False
-            for event in list(hooks):
-                groups = hooks[event]
-                if not isinstance(groups, list):
-                    continue
-                kept = [g for g in groups if not _is_ours_or_http(g)]
-                if len(kept) != len(groups):
-                    changed = True
-                if kept:
-                    hooks[event] = kept
-                else:
-                    del hooks[event]
-            if not changed:
-                continue
-            if not hooks:
-                del data["hooks"]
-            if data:
-                path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-            else:
-                path.unlink(missing_ok=True)
-            removed.append(path)
-        return removed
+        from .harnesses import uninstall_json_hooks
+
+        return uninstall_json_hooks(self.config_paths(repo), _is_ours_or_http)
 
 
 class ClaudeCodeHook:

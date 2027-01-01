@@ -395,3 +395,25 @@ def test_unsupported_rules_clearly_warn_not_enforced(mylib_repo, tmp_path):
     st = cli(mylib_repo, state, "status")
     assert st.returncode == 0
     assert "WARNING: 1 rule is NOT enforced" in st.stdout
+
+
+def test_install_scripts_and_auth_error_suggest_offline(mylib_repo):
+    from covenant.compiler.extract import ClaudeCodeExtractor, CompileError
+    from covenant.compiler.ground import ground
+
+    root = Path(__file__).resolve().parent.parent
+    assert "--offline" in (root / "install.sh").read_text(encoding="utf-8")
+    assert "--offline" in (root / "install.ps1").read_text(encoding="utf-8")
+
+    def fake_runner(*args, **kwargs):
+        return subprocess.CompletedProcess(
+            args[0],
+            1,
+            stdout=json.dumps({"is_error": True, "result": "Failed to authenticate: OAuth session expired"}),
+            stderr="",
+        )
+
+    ext = ClaudeCodeExtractor(exe="claude", runner=fake_runner)
+    with pytest.raises(CompileError) as err:
+        ext("Never force push", ground(mylib_repo))
+    assert "--offline" in str(err.value) and "/login" in str(err.value)

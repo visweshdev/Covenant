@@ -793,7 +793,8 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
     })),
     register("covenant.init", (ctrl) => ctrl.act("Set up hooks", async () => {
       const setup = await vscode.window.showQuickPick([
-        { label: "Git hooks + auto-detected agent hooks", description: "Installs Git hooks and native hooks for detected agents (Cursor, Gemini, Codex, Copilot, Claude)", mode: "auto" as const },
+        { label: "Git hooks + all supported agent hooks (Recommended)", description: "Covers Copilot, Claude Code, Cursor, Gemini CLI, and Codex CLI so no agent slips through", mode: "all" as const },
+        { label: "Git hooks + auto-detected agent hooks", description: "Installs Git hooks and native hooks for detected agents in this workspace", mode: "auto" as const },
         { label: "Choose specific agent harnesses…", description: "Select which agent hooks to install alongside Git hooks", mode: "pick" as const },
         { label: "Git hooks only", description: "Checks commits and pushes in this repository", mode: "git" as const },
       ], { title: "Covenant: Set Up Hooks and Start Task", ignoreFocusOut: true });
@@ -801,11 +802,13 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
       let args: string[];
       if (setup.mode === "git") {
         args = ["init", "--harness", "none"];
+      } else if (setup.mode === "all") {
+        args = ["init", "--local", "--harness", "all"];
       } else if (setup.mode === "auto") {
         args = ["init", "--local"];
       } else {
         const picked = await vscode.window.showQuickPick(
-          hookHarnesses.map((h) => ({ label: h.label, detail: h.file, id: h.id })),
+          hookHarnesses.map((h) => ({ label: h.label, detail: h.file, id: h.id, picked: h.id === "copilot" })),
           { title: "Covenant: Select Agent Harnesses", canPickMany: true, ignoreFocusOut: true },
         );
         if (!picked || !ctrl.isOpen) return;

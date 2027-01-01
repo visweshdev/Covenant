@@ -26,6 +26,6 @@ fi
 
 echo
 echo "Done. In a repo:"
-echo "  covenant compile --pack safe-refactor \"what you want the agent to do\""
+echo "  covenant compile --offline --pack safe-refactor \"what you want the agent to do\""
 echo "  covenant init"
 echo "(Open a new terminal if 'covenant' isn't found yet.)"
