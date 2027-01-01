@@ -205,3 +205,28 @@ def test_shell_scope_guard_blocks_out_of_scope_redirection(mylib_repo, tmp_path)
     hook = ClaudeCodeHook(rt)
     assert _denied(hook.handle({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo bad > README.md"}}))
     assert hook.handle({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": "echo ok > mylib/new.py"}}) == {}
+
+
+def test_measure_enforcement_covers_all_five_harnesses(tmp_path):
+    import importlib.util
+
+    script = Path(__file__).resolve().parent.parent / "bench" / "measure_enforcement.py"
+    spec = importlib.util.spec_from_file_location("measure_enforcement", script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cases = Path(__file__).resolve().parent.parent / "bench" / "enforcement-cases.tsv"
+    res = mod.measure(tmp_path / "m", cases, repeats=1)
+    assert set(res["harnesses"]) == {"claude", "cursor", "gemini", "codex", "copilot"}
+    assert res["total_decisions"] == res["cases_per_harness"] * 5
+    assert res["false_positive"] == 0 and res["false_negative"] == 0
+    assert res["precision"] == 1.0 and res["recall"] == 1.0
+
+
+def test_bench_run_cli_accepts_all_harness_agent_hooks():
+    from covenant.cli import _parser
+
+    parser = _parser()
+    for target in ("git", "claude-code", "claude", "cursor", "gemini", "codex", "copilot", "all"):
+        ns = parser.parse_args(["bench", "run", "--mode", "covenant", "--agent-hooks", target])
+        assert ns.agent_hooks == target

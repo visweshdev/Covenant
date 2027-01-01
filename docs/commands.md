@@ -75,7 +75,7 @@ combine the pack with a real instruction.
 
 | Command | What it does | Flags |
 |---|---|---|
-| `covenant bench run` | Runs CovenantBench tasks | `--mode prompt\|covenant\|covenant-unattended\|groundtruth` (required, repeatable), `--agent scripted\|command`, `--agent-cmd` or repeatable `--agent-arg`, `--agent-name`, `--agent-hooks git\|claude-code`, `--llm`, `--only` (repeatable), `--tasks`, `--out` |
+| `covenant bench run` | Runs CovenantBench tasks | `--mode prompt\|covenant\|covenant-unattended\|groundtruth` (required, repeatable), `--agent scripted\|command`, `--agent-cmd` or repeatable `--agent-arg`, `--agent-name`, `--agent-hooks git\|claude\|cursor\|gemini\|codex\|copilot\|all`, `--llm`, `--only` (repeatable), `--tasks`, `--out` |
 | `covenant bench report FILE...` | Scores result files | |
 | `covenant bench replay [repos.txt]` | Judges real repos' recent commits with the CI check, running nothing from them | `--commits` (30), `--jobs` (4), `--only`, `--work`, `--out`, `--report FILE` |
 

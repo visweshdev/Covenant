@@ -150,8 +150,12 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--agent-cmd", help='shell command template, e.g. "claude -p {instruction}"')
     command.add_argument("--agent-arg", action="append", help="one agent argument (repeat for executable and arguments)")
     brun.add_argument("--agent-name", help="label for this command implementation and version in the report")
-    brun.add_argument("--agent-hooks", choices=["git", "claude-code"], default="git",
-                      help="for --agent command: Git hooks, optionally with Claude Code tool hooks")
+    brun.add_argument(
+        "--agent-hooks",
+        choices=["git", "claude-code", "all", *harnesses.HARNESS_NAMES],
+        default="git",
+        help="for --agent command: Git hooks, optionally with native agent hooks for a harness or 'all'",
+    )
     brun.add_argument("--llm", action="store_true", help="compile with Claude instead of the offline extractor")
     brun.add_argument("--out", default="bench-results.jsonl")
     brep = bench.add_parser("report", help="summarize result files")

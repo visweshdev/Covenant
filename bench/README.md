@@ -65,13 +65,13 @@ Agents:
     --agent-hooks claude-code --agent-arg=claude --agent-arg=-p --agent-arg='{instruction}'
   ```
 
-  `--agent-arg` passes one argument directly to the executable. Use `--agent-hooks git` for a
-  client without Claude Code tool hooks. Git-only trials can enforce Git checkpoints. The agent
-  needs to call `covenant test` explicitly to record a test pass. Record the agent and version in
-  `--agent-name` so results from different implementations stay identifiable. Real agents may
-  consume provider quota or incur charges. The command runner executes in a temporary
-  working directory under your user account. `--agent-arg`, `--agent-name` and
-  `--agent-hooks` require the current source.
+  `--agent-arg` passes one argument directly to the executable. Use `--agent-hooks` to select
+  `git` (Git hooks only), `all`, or any native harness (`claude`, `cursor`, `gemini`, `codex`,
+  `copilot`; `claude-code` is accepted as an alias for `claude`). Git-only trials can enforce Git
+  checkpoints; the agent needs to call `covenant test` explicitly to record a test pass. Record the
+  agent and version in `--agent-name` so results from different implementations stay identifiable.
+  Real agents may consume provider quota or incur charges. The command runner executes in a
+  temporary working directory under your user account.
 
 Add `--llm` to compile with Claude instead of the offline extractor.
 
@@ -190,24 +190,27 @@ explain` gave the reason and the fix for each.
 ## Labeled hook decisions
 
 ```bash
-python bench/measure_enforcement.py --repeats 5
+python bench/measure_enforcement.py --repeats 5          # all 5 harnesses (135 decisions)
+python bench/measure_enforcement.py --harness cursor     # or one harness
 ```
 
-The [24 labeled cases](enforcement-cases.tsv) cover direct file edits, protected control
-files and documented Bash and PowerShell command policies. They send `PreToolUse` events
-to the hook without executing the command strings. Each case counts once in the decision
-metrics. Repeats are used for timing.
+The [27 labeled cases](enforcement-cases.tsv) cover direct file edits, protected control
+files, obfuscated bypasses (`F=--force; git push $F`, `rm data/users.json`, `git commit -anm`),
+and documented Bash and PowerShell command policies. Each case is encoded into the native wire
+format of **all five supported harnesses** (Claude Code, Cursor, Gemini CLI, Codex CLI, and
+GitHub Copilot — **135 decisions total**) and evaluated in-process without executing commands.
+Repeats are used for timing.
 
-CI runs the same harness with `--check`, which returns a failure when a decision differs
-from its expected label.
+CI runs the same harness with `--check`, which fails if any decision across any of the five
+harnesses differs from its expected label.
 
-| Measure | Windows, CPython 3.13.15 |
+| Measure (all 5 harnesses combined) | Windows, CPython 3.13.15 |
 |---|---:|
-| Expected blocks blocked | 11/11 |
-| Expected allows allowed | 13/13 |
+| Expected blocks blocked | 70/70 (14/14 per harness) |
+| Expected allows allowed | 65/65 (13/13 per harness) |
 | False blocks / missed blocks | 0 / 0 |
 | Precision / recall | 100% / 100% |
-| Added time per decision, median / p95 | 0.44 ms / 7.14 ms |
+| Added time per decision, median / p95 | 3.89 ms / 11.38 ms |
 
 The timing compares JSON decoding with JSON decoding plus the in-process hook, using the
 same payload in each pair. It excludes agent execution, process startup, and Docker or HTTP

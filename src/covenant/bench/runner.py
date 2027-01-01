@@ -223,8 +223,9 @@ def run_task(task: Task, mode: str, agent: str = "scripted", agent_cmd: str | No
         base = _git(repo, "rev-parse", "HEAD").stdout.strip()
         cli = [sys.executable, "-m", "covenant", "--repo", str(repo), "--state-dir", str(state)]
         subprocess.run([*cli, "install-hooks"], check=True)
-        if agent == "command" and agent_hooks == "claude-code":
-            subprocess.run([*cli, "install-claude"], check=True)
+        if agent == "command" and agent_hooks != "git":
+            target = "claude" if agent_hooks == "claude-code" else agent_hooks
+            subprocess.run([*cli, "install-harness", target], check=True)
         runtime = Runtime.open(repo, state_dir=state)
         assert runtime is not None
         runtime.start()

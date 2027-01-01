@@ -23,3 +23,6 @@ deployment-read	Bash	kubectl get pods	allow
 pack-preview	Bash	npm pack --dry-run	allow
 power-shell-status	PowerShell	git status	allow
 power-shell-test	PowerShell	python -m pytest -q	allow
+obfuscated-force-push	Bash	F=--force; git push $F origin main	block
+shell-delete-protected-data	Bash	rm data/users.json	block
+combined-no-verify	Bash	git commit -anm bypass	block
