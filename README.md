@@ -213,6 +213,8 @@ See the full [Safety model](https://github.com/visweshdev/Covenant/blob/main/doc
 | 🔎 | [Compatibility](https://github.com/visweshdev/Covenant/blob/main/docs/compatibility.md) | Published wheel and source differences, tested versions, and verification scope |
 | ❓ | [FAQ](https://github.com/visweshdev/Covenant/blob/main/docs/faq.md) | Common questions and fixes for common problems |
 
+> **How this was built:** Coding agents helped write boilerplate, harness adapters, and test cases while building Covenant (and Covenant itself was used to guard changes to the repo). Architecture, safety boundaries, failure reviews, and release verification were human-driven and backed by 570+ automated tests, cross-platform CI (Linux/macOS/Windows + Docker + VS Code E2E), and historical replays across 110 open-source repositories.
+
 ## Contributing
 
 Ask questions or share setups in [GitHub Discussions](https://github.com/visweshdev/Covenant/discussions),

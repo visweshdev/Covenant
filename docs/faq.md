@@ -29,9 +29,10 @@ Codex CLI, and GitHub Copilot / VS Code** (`covenant init --harness ...`), plus 
 <details>
 <summary><b>Does it send my code anywhere?</b></summary>
 
-Deterministic verifiers run locally. Claude-assisted compilation can send your instruction
-and repository summary to Claude, and `llm_review` can send a diff. Alerts and remote team
-policies use their configured destinations. Use `--offline` to compile with the built-in extractor.
+Deterministic verifiers run locally with zero telemetry. Optional LLM-assisted compilation sends
+your instruction and repository summary to your configured provider, and optional `llm_review`
+sends a diff. Alerts and remote team policies use their configured destinations. Use `--offline`
+with `COVENANT_NO_UPDATE=1` for zero outbound network calls.
 </details>
 
 <details>
