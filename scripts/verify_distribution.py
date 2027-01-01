@@ -85,7 +85,7 @@ def verify(root: Path, package: str, upgrade_from: str | None, candidate: bool) 
         )
         print(run(cli, "--version").strip(), flush=True)
     run(python, "-m", "pip", "check")
-    settings = repo / ".claude" / "settings.json"
+    settings = repo / ".claude" / ("settings.local.json" if candidate else "settings.json")
     assert settings.is_file()
     core = repo / "mylib" / "core.py"
     original = core.read_text(encoding="utf-8")
