@@ -15,7 +15,7 @@
 
 | | Pass | What happens |
 |---|---|---|
-| 1 | **Split** | Claude, or the offline extractor with `--offline`, splits the instruction into a goal and rules |
+| 1 | **Split** | The configured LLM backend, or the offline extractor with `--offline`, splits the instruction into a goal and rules |
 | 2 | **Ground** | Each rule is tied to the repo: its real exports, data folders, tables and test command |
 | 3 | **Bind** | Each rule gets a checker and its settings |
 | 4 | **Ask** | At most three questions, each about a specific thing in the repo |
@@ -35,10 +35,11 @@ To add a rule mid-task, run `covenant amend "also don't touch config/"`. The new
 from then on and the task's history is kept.
 
 > [!NOTE]
-> A rule with no checker ("keep the code readable") becomes an `llm_review` rule when Claude is
-> available: Claude reads each commit's change against it, and its findings go to the agent and
-> to you as warnings that never block. With `--offline` or `--no-review` the rule is kept and
-> marked `unenforceable`, never silently dropped.
+> A rule with no checker ("keep the code readable") becomes an `llm_review` rule when an LLM
+> backend is available: it reads each commit's change against the rule, and its findings go to
+> the agent and to you as warnings that never block. With `--offline` or `--no-review`, the rule
+> is kept, marked `unenforceable`, and clearly flagged with `WARNING: N rule(s) NOT enforced`
+> (pass `--strict` to refuse unenforced rules).
 
 ## Checkers
 
@@ -64,7 +65,7 @@ Each checker's settings are listed in [the rules file reference](covenant-yaml.m
 | `command_guard` | Prohibition | Shell commands, web fetches and database tool calls refused before they run ([below](#refused-commands)) |
 | `budget` | Prohibition | The task stops at a time, action or (estimated) cost limit |
 | `path_owner` | Invariant | Folders that belong to one team's agent change only through that agent |
-| `llm_review` | Invariant | Claude reviews each commit against a rule no checker covers; advisory, never blocks |
+| `llm_review` | Invariant | Configured LLM backend reviews each commit against a rule no checker covers; advisory, never blocks |
 
 <details>
 <summary><b>How the API checkers decide what's a breaking change</b></summary>
@@ -116,8 +117,10 @@ parameters and narrower accepted types. They were refined using historical repla
 
 ## Refused commands
 
-`command_guard` matches covered patterns in command and tool events. Claude Code hooks
-can refuse matching Bash and PowerShell commands before execution.
+`command_guard` expands simple shell variable assignments and quote/backslash splicing before
+matching covered patterns in command and tool events. Native hooks across all five supported
+harnesses refuse matching shell commands before execution, and Git `pre-push` hooks also verify
+commit ancestry (`git merge-base --is-ancestor`) so obfuscated force-pushes cannot slip through.
 
 | Category | Refuses | Category | Refuses |
 |---|---|---|---|

@@ -1,82 +1,87 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Outcome checks, tool preflight, restore points, violation reports, agent integrations, and CI checks">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" width="1200" height="560" role="img" aria-label="Outcome checks, tool preflight across five agent harnesses, restore points, violation reports, agent integrations, and CI checks">
   <title>What Covenant does</title>
   <defs>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#1d1b19" flood-opacity="0.09"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.35"/>
     </filter>
   </defs>
   <style>
-    .card { fill: #fffdf8; stroke: #e2d8c6; }
-    .badge { fill: #f6e3dd; }
-    .ico { fill: none; stroke: #b5452f; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-    .h { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; font-size: 23px; fill: #1d1b19; }
-    .p { font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 15px; fill: #5c544a; }
-    .m { font-family: 'SF Mono', Consolas, 'DejaVu Sans Mono', Menlo, monospace; font-size: 13.5px; fill: #1d1b19; }
+    .bg { fill: #161412; stroke: #2f2b27; }
+    .card { fill: #1f1c19; stroke: #332e29; }
+    .badge { fill: #2f1f1b; stroke: #4b2d26; stroke-width: 1; }
+    .ico { fill: none; stroke: #e0684f; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+    .h { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; font-size: 22.5px; fill: #f4efe6; }
+    .p { font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 14.5px; fill: #b8afa2; }
+    .m { font-family: 'SF Mono', Consolas, 'DejaVu Sans Mono', Menlo, monospace; font-size: 13px; fill: #d9a95b; }
   </style>
 
-  <rect width="1200" height="560" rx="24" fill="#f4efe6"/>
+  <rect class="bg" x="0.5" y="0.5" width="1199" height="559" rx="22"/>
 
   <!-- row 1 -->
   <g transform="translate(32 32)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- target -->
     <g class="ico"><circle cx="50" cy="52" r="12"/><circle cx="50" cy="52" r="4.5"/><path d="M50 34v6M50 64v6M32 52h6M62 52h6"/></g>
-    <text class="h" x="28" y="122">Check the outcome</text>
-    <text class="p" x="28" y="154">Checks the API surface, protected data</text>
-    <text class="p" x="28" y="176">and the order of recorded steps.</text>
+    <text class="h" x="28" y="120">Check the outcome</text>
+    <text class="p" x="28" y="152">Verifies public APIs, protected data,</text>
+    <text class="p" x="28" y="174">migrations, secrets, and step order.</text>
+    <text class="m" x="28" y="204">covenant check</text>
   </g>
 
   <g transform="translate(417 32)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- shield with a bar -->
     <g class="ico"><path d="M50 36 l13 5 v10 c0 9 -6 15 -13 18 c-7 -3 -13 -9 -13 -18 v-10 z"/><path d="M44 52h12"/></g>
-    <text class="h" x="28" y="122">Check before execution</text>
-    <text class="p" x="28" y="154">Claude Code hooks can refuse</text>
-    <text class="p" x="28" y="176">covered commands and tool calls.</text>
+    <text class="h" x="28" y="120">Block before execution</text>
+    <text class="p" x="28" y="152">Native hooks refuse risky commands and</text>
+    <text class="p" x="28" y="174">protected-file edits before they run.</text>
+    <text class="m" x="28" y="204">pre-tool + pre-push</text>
   </g>
 
   <g transform="translate(802 32)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- undo arrow -->
     <g class="ico"><path d="M40 46 h14 a9 9 0 0 1 0 18 h-10"/><path d="M45 40 l-6 6 l6 6"/></g>
-    <text class="h" x="28" y="122">Restore the working tree</text>
-    <text class="p" x="28" y="154">Restore points can capture work</text>
-    <text class="p" x="28" y="176">before covered risky actions.</text>
+    <text class="h" x="28" y="120">Safe rollback &amp; undo</text>
+    <text class="p" x="28" y="152">Preserves manual edits, backs up files</text>
+    <text class="p" x="28" y="174">before restore, and snapshots risky steps.</text>
     <text class="m" x="28" y="204">covenant undo</text>
   </g>
 
   <!-- row 2 -->
   <g transform="translate(32 296)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- speech bubble -->
     <g class="ico"><path d="M37 42 h26 a3 3 0 0 1 3 3 v13 a3 3 0 0 1 -3 3 h-15 l-7 6 v-6 h-4 a3 3 0 0 1 -3 -3 v-13 a3 3 0 0 1 3 -3 z"/><path d="M43 50h14M43 55h9"/></g>
-    <text class="h" x="28" y="122">Explains itself</text>
-    <text class="p" x="28" y="154">Every block names the rule, the evidence</text>
-    <text class="p" x="28" y="176">and the fix, for the agent and for you.</text>
+    <text class="h" x="28" y="120">Explains every block</text>
+    <text class="p" x="28" y="152">Every refusal names the rule, exact</text>
+    <text class="p" x="28" y="174">evidence, and repair hint for recovery.</text>
     <text class="m" x="28" y="204">covenant explain</text>
   </g>
 
   <g transform="translate(417 296)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- plug / nodes -->
     <g class="ico"><circle cx="50" cy="52" r="5"/><circle cx="38" cy="40" r="3.5"/><circle cx="63" cy="41" r="3.5"/><circle cx="40" cy="65" r="3.5"/><circle cx="62" cy="64" r="3.5"/><path d="M46 48l-5-5M54 48l6-5M46 56l-4 6M54 56l5 5"/></g>
-    <text class="h" x="28" y="122">Agent integrations</text>
-    <text class="p" x="28" y="154">Claude Code tool hooks, MCP tools</text>
-    <text class="p" x="28" y="176">and Git checkpoints.</text>
+    <text class="h" x="28" y="120">All 5 agent harnesses</text>
+    <text class="p" x="28" y="152">Claude Code, Cursor, Gemini CLI, Codex</text>
+    <text class="p" x="28" y="174">CLI &amp; GitHub Copilot, plus MCP and Git.</text>
+    <text class="m" x="28" y="204">covenant init --harness all</text>
   </g>
 
   <g transform="translate(802 296)" filter="url(#shadow)">
-    <rect class="card" width="365" height="232" rx="18"/>
-    <circle class="badge" cx="50" cy="52" r="26"/>
+    <rect class="card" width="365" height="232" rx="16"/>
+    <circle class="badge" cx="50" cy="52" r="25"/>
     <!-- pull request -->
     <g class="ico"><circle cx="40" cy="40" r="4"/><circle cx="40" cy="65" r="4"/><circle cx="61" cy="65" r="4"/><path d="M40 44v17M61 61v-11a6 6 0 0 0 -6 -6h-7"/><path d="M51 40l-4 4l4 4"/></g>
-    <text class="h" x="28" y="122">Review changes in CI</text>
-    <text class="p" x="28" y="154">Compare against rules at the base</text>
-    <text class="p" x="28" y="176">commit and annotate findings.</text>
+    <text class="h" x="28" y="120">Enforce on every PR</text>
+    <text class="p" x="28" y="152">GitHub Action checks PRs against base</text>
+    <text class="p" x="28" y="174">rules and posts inline annotations.</text>
+    <text class="m" x="28" y="204">covenant ci</text>
   </g>
 </svg>

@@ -12,7 +12,7 @@
 
 ## Checklist
 
-See [CONTRIBUTING.md](CONTRIBUTING.md#before-opening-a-pull-request) for full details.
+See [CONTRIBUTING.md](../CONTRIBUTING.md#before-opening-a-pull-request) for full details.
 
 - [ ] Behavior changes are covered by tests (files, Git history, or event fixtures).
 - [ ] Ran `ruff check src tests scripts bench/measure_enforcement.py`.

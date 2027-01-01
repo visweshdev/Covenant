@@ -1,39 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Covenant compiles plain English into typed rules that can run through agent hooks, Git hooks, and CI">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" width="1200" height="420" role="img" aria-label="Covenant compiles plain English into typed rules that run through five agent harnesses, MCP, Git hooks, and CI">
   <title>How Covenant works</title>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-      <path d="M0 0 L10 5 L0 10 z" fill="#b5452f"/>
+      <path d="M0 0 L10 5 L0 10 z" fill="#e0684f"/>
     </marker>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
-      <feDropShadow dx="0" dy="3" stdDeviation="4" flood-color="#1d1b19" flood-opacity="0.10"/>
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#000000" flood-opacity="0.35"/>
     </filter>
   </defs>
   <style>
     .sans { font-family: 'Segoe UI', -apple-system, 'Helvetica Neue', Arial, sans-serif; }
     .serif { font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif; }
     .mono { font-family: 'SF Mono', Consolas, 'DejaVu Sans Mono', Menlo, monospace; }
-    .step { font-size: 12.5px; letter-spacing: 1.6px; fill: #b5452f; font-weight: 700; }
-    .h { font-size: 22px; fill: #1d1b19; }
-    .p { font-size: 14.5px; fill: #5c544a; }
-    .card { fill: #fffdf8; stroke: #e2d8c6; }
-    .flow { stroke: #b5452f; stroke-width: 2.2; fill: none; stroke-dasharray: 6 6; }
+    .bg { fill: #161412; stroke: #2f2b27; }
+    .step { font-size: 12px; letter-spacing: 1.5px; fill: #e0684f; font-weight: 700; }
+    .h { font-size: 21.5px; fill: #f4efe6; }
+    .p { font-size: 14px; fill: #b8afa2; }
+    .card { fill: #1f1c19; stroke: #332e29; }
+    .card-hi { fill: #241f1c; stroke: #4b2d26; }
+    .flow { stroke: #e0684f; stroke-width: 2.2; fill: none; stroke-dasharray: 6 6; }
   </style>
 
-  <rect width="1200" height="420" rx="24" fill="#f4efe6"/>
+  <rect class="bg" x="0.5" y="0.5" width="1199" height="419" rx="22"/>
 
   <!-- 1. you write -->
   <g transform="translate(36 70)" filter="url(#shadow)">
     <rect class="card" width="250" height="280" rx="16"/>
     <text class="sans step" x="24" y="38">1 · YOU WRITE</text>
     <text class="serif h" x="24" y="72">Plain English</text>
-    <g class="serif" font-style="italic" font-size="16" fill="#3d3731">
-      <text x="24" y="118">“Don't change public</text>
-      <text x="24" y="142">APIs, don't delete user</text>
-      <text x="24" y="166">data, and run tests</text>
-      <text x="24" y="190">before committing.”</text>
+    <g class="serif" font-style="italic" font-size="15.5" fill="#e8dfd0">
+      <text x="24" y="116">“Don't change public</text>
+      <text x="24" y="140">APIs, don't delete user</text>
+      <text x="24" y="164">data, and run tests</text>
+      <text x="24" y="188">before committing.”</text>
     </g>
-    <text class="sans p" x="24" y="240">or start from a rule pack:</text>
-    <text class="mono" x="24" y="262" font-size="13.5" fill="#1d1b19">--pack hotfix</text>
+    <text class="sans p" x="24" y="238">or start from a rule pack:</text>
+    <text class="mono" x="24" y="260" font-size="13" fill="#d9a95b">--pack hotfix</text>
   </g>
 
   <path class="flow" d="M290 210 H330" marker-end="url(#arrow)"/>
@@ -46,28 +48,28 @@
     <g class="sans p">
       <text x="24" y="112">Grounds each rule in your</text>
       <text x="24" y="134">repo: real exports, data,</text>
-      <text x="24" y="156">tables and test command.</text>
+      <text x="24" y="156">tables, and test command.</text>
       <text x="24" y="190">Asks at most 3 questions.</text>
       <text x="24" y="212">You approve the result.</text>
     </g>
-    <rect x="24" y="234" width="202" height="30" rx="8" fill="#1d1b19"/>
-    <text class="mono" x="125" y="254" font-size="13.5" fill="#f4efe6" text-anchor="middle">covenant.yaml</text>
+    <rect x="24" y="234" width="202" height="30" rx="8" fill="#161412" stroke="#3a3530"/>
+    <text class="mono" x="125" y="254" font-size="13" fill="#f4efe6" text-anchor="middle">covenant.yaml</text>
   </g>
 
   <path class="flow" d="M590 210 H630" marker-end="url(#arrow)"/>
 
   <!-- 3. checkers -->
   <g transform="translate(636 70)" filter="url(#shadow)">
-    <rect width="230" height="280" rx="16" fill="#1d1b19"/>
-    <text class="sans step" x="22" y="38" fill="#e0684f">3 · BOUND TO CHECKERS</text>
+    <rect class="card-hi" width="230" height="280" rx="16"/>
+    <text class="sans step" x="22" y="38">3 · BOUND TO CHECKERS</text>
     <g class="mono" font-size="13.5">
       <text x="22" y="84" fill="#d9a95b">C1</text><text x="52" y="84" fill="#f4efe6">api_surface_diff</text>
       <text x="22" y="120" fill="#d9a95b">C2</text><text x="52" y="120" fill="#f4efe6">effect_monitor</text>
       <text x="22" y="156" fill="#d9a95b">C3</text><text x="52" y="156" fill="#f4efe6">sqlite_guard</text>
       <text x="22" y="192" fill="#d9a95b">C4</text><text x="52" y="192" fill="#f4efe6">trace_monitor</text>
     </g>
-    <text class="sans" x="22" y="240" font-size="13.5" fill="#a59b8c">19 checkers, including</text>
-    <text class="sans" x="22" y="260" font-size="13.5" fill="#a59b8c">optional Claude review.</text>
+    <text class="sans" x="22" y="238" font-size="13" fill="#b8afa2">19 checkers, including</text>
+    <text class="sans" x="22" y="258" font-size="13" fill="#b8afa2">optional LLM review.</text>
   </g>
 
   <!-- branches -->
@@ -79,21 +81,21 @@
   <g class="sans">
     <g transform="translate(930 62)" filter="url(#shadow)">
       <rect class="card" width="236" height="86" rx="14"/>
-      <text class="step" x="20" y="30">WHILE THE AGENT WORKS</text>
-      <text x="20" y="56" font-size="16" fill="#1d1b19" font-weight="600">Claude Code hooks · MCP</text>
-      <text x="20" y="75" font-size="13" fill="#5c544a">tool hooks and client checks</text>
+      <text class="step" x="20" y="28">WHILE THE AGENT WORKS</text>
+      <text x="20" y="54" font-size="15.5" fill="#f4efe6" font-weight="600">5 agent harnesses · MCP</text>
+      <text x="20" y="74" font-size="12" fill="#b8afa2">native pre &amp; post tool hooks</text>
     </g>
     <g transform="translate(930 167)" filter="url(#shadow)">
       <rect class="card" width="236" height="86" rx="14"/>
-      <text class="step" x="20" y="30">AT COMMIT AND PUSH</text>
-      <text x="20" y="56" font-size="16" fill="#1d1b19" font-weight="600">git hooks</text>
-      <text x="20" y="75" font-size="13" fill="#5c544a">any agent, or a human</text>
+      <text class="step" x="20" y="28">AT COMMIT AND PUSH</text>
+      <text x="20" y="54" font-size="15.5" fill="#f4efe6" font-weight="600">Git hooks</text>
+      <text x="20" y="74" font-size="12" fill="#b8afa2">pre-commit &amp; pre-push checks</text>
     </g>
     <g transform="translate(930 272)" filter="url(#shadow)">
       <rect class="card" width="236" height="86" rx="14"/>
-      <text class="step" x="20" y="30">IN PULL REQUEST CI</text>
-      <text x="20" y="56" font-size="16" fill="#1d1b19" font-weight="600">GitHub Action</text>
-      <text x="20" y="75" font-size="13" fill="#5c544a">base rules and annotations</text>
+      <text class="step" x="20" y="28">IN PULL REQUEST CI</text>
+      <text x="20" y="54" font-size="15.5" fill="#f4efe6" font-weight="600">GitHub Action</text>
+      <text x="20" y="74" font-size="12" fill="#b8afa2">base rules &amp; PR annotations</text>
     </g>
   </g>
 </svg>

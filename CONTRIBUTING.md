@@ -42,12 +42,12 @@ python -m pytest -q
 | `src/covenant/runtime.py`, `monitors/` | Enforcement: events, the trace, side effects, escalation |
 | `src/covenant/verifiers/` | The checkers, registered in `registry.py` |
 | `src/covenant/integrations/` | Shared `HookEngine`, native hooks (Claude Code, Cursor, Gemini CLI, Codex CLI, Copilot), and the MCP server |
-| `src/covenant/llm.py`, `updater.py` | Zero-dependency multi-provider LLM router and silent background self-updater |
-| `src/covenant/hookclient.py`, `server.py` | Fast hooks: the tiny client and the daemon it talks to |
+| `src/covenant/llm.py`, `updater.py` | Zero-dependency multi-provider LLM router and opt-in background self-updater |
+| `src/covenant/hookclient.py`, `server.py` | Fast hooks: the stdlib client, background daemon, and HTTP hook server |
 | `src/covenant/snapshots.py`, `explain.py`, `alerts.py`, `suggest.py` | Undo, explain, alerts, suggest |
-| `src/covenant/policy.py` | Team policies |
+| `src/covenant/policy.py`, `git_archive.py` | Team policies and safe Git archive extraction |
 | `src/covenant/ci.py`, `github.py` | `covenant ci` and PR comments |
-| `src/covenant/server.py`, `sandbox.py`, `sandbox_proxy.py` | Hook server and Docker sandbox |
+| `src/covenant/sandbox.py`, `sandbox_proxy.py` | Docker sandbox and allowlist proxy |
 | `src/covenant/testcmd.py`, `status.py`, `validate.py` | What counts as a test run, `covenant status`, `covenant validate` |
 | `src/covenant/dashboard.py`, `dashboard.html` | The dashboard |
 | `src/covenant/cli.py` | Commands |
@@ -97,7 +97,7 @@ wheel by its full filename.
 ```bash
 python -m pip install build
 python -m build --wheel
-python scripts/verify_distribution.py covenant-agents==0.1.2 --upgrade-from covenant-agents==0.1.1 --candidate dist/covenant_agents-0.1.3-py3-none-any.whl
+python scripts/verify_distribution.py covenant-agents==0.1.4 --upgrade-from covenant-agents==0.1.3 --candidate dist/covenant_agents-0.1.5-py3-none-any.whl
 ```
 
 Replace the candidate filename after a version bump.

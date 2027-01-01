@@ -3,9 +3,9 @@
 Covenant checks repository rules through local hooks, CI and a Docker sandbox. Please
 report failures inside the [documented safety boundaries](docs/safety.md), including
 
-- an action that breaks an enforced rule without being blocked, reported or rolled back;
+- an action that breaks an enforced rule without being blocked, reported or rolled back (including force-push bypasses of `pre-push` or rollbacks that lose data without a backup);
 - changing Covenant's own files, hooks or state without the tamper check noticing;
-- a preflight error that lets a covered tool call through;
+- a preflight error that lets a covered tool call through (all five native harnesses must fail closed);
 - unauthorized use of a protected hook or dashboard endpoint;
 - a failure of a documented Docker network or state boundary.
 

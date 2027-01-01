@@ -13,9 +13,9 @@ coverage depends on the rules you approve and the integration that delivers each
 
 | | |
 |---|---|
-| 🧱 **Fails closed at covered checkpoints** | A Claude Code preflight hook error denies the tool call. Git hooks pointed at the hook server fail if it is unreachable. Deterministic verifier errors are reported using the rule's violation policy |
-| 📌 **Pins the rules** | Starting a task approves the rules and records hashes for selected files. Later checkpoints report changes to pinned inputs and detect `disableAllHooks` or `core.hooksPath` |
-| 🚫 **Guards its own files** | Claude Code preflight checks refuse covered edits to rules, hooks and state, and recognized hook-bypass commands |
+| 🧱 **Fails closed at covered checkpoints** | Preflight hook errors across all five native harnesses deny the tool call. Git hooks pointed at the hook server fail if it is unreachable. Deterministic verifier errors are reported using the rule's violation policy |
+| 📌 **Pins the rules** | Starting a task approves the rules and records hashes for selected files (including installed harness configs). Later checkpoints report changes to pinned inputs and detect `disableAllHooks` or `core.hooksPath` |
+| 🚫 **Guards its own files** | Native preflight checks refuse covered edits to rules, hooks, and state, plus hook-bypass commands (`--no-verify`, `-n`) and direct hook-token spoofing |
 | 🗂️ **Keeps state outside the repo** | In `~/.covenant/workspaces/<repo>-<hash>` (move it with `COVENANT_HOME`); a file lock keeps parallel hooks from corrupting it |
 | 🧑‍⚖️ **Hands over** | After 5 blocks of the same rule, or on a rule set to `ask_human`, the agent is stopped and the task is yours |
 | 🔁 **Checks against base rules** | CI uses the rules at the merge base when present and reports changes to them. [CI behavior](ci.md#how-a-pull-request-is-judged) |
@@ -30,13 +30,19 @@ coverage depends on the rules you approve and the integration that delivers each
 > execution. [`covenant sandbox`](agents.md#sandbox) gives the hook service its own state volume and
 > restricts the agent's network. Treat this as defense in depth for a cooperative coding agent.
 
-- **Side effects** are found by comparing snapshots at supported checkpoints.
+- **Side effects** are found by comparing snapshots at supported checkpoints. Before rolling back a
+  protected file, Covenant saves a backup copy under `<state-dir>/backups/` and prints its path;
+  manual edits made between agent turns are adopted before each tool runs so user work is not
+  reverted.
 - **Databases:** SQLite databases are compared row by row. For other databases, Covenant sees the
   SQL the agent runs (commands, `.sql` files, database tools) and migrations, but not queries the
   app makes on its own.
-- **Refused commands** recognize documented patterns in tool events. Indirect execution is outside
-  the command guard's coverage. Outcome checks can detect changes to protected resources at a later
-  checkpoint. Proxy decisions cover requests routed through the proxy.
+- **Refused commands** expand simple shell variable assignments and quote/backslash splicing before
+  matching documented patterns, and Git `pre-push` hooks verify commit ancestry directly
+  (`git merge-base --is-ancestor`) so obfuscated force-pushes cannot slip past. Arbitrary indirect
+  execution (such as writing a helper script) remains outside command-pattern coverage and relies on
+  outcome checks, `covenant sandbox`, and `covenant ci`. Proxy decisions cover requests routed
+  through the proxy.
 - **API checks** read source, not compiled artifacts. Go, Rust and Java are read without a
   compiler: a careful approximation. TypeScript uses the TypeScript compiler, and very long types
   are compared by their declaration text.

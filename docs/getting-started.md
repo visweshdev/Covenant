@@ -15,7 +15,7 @@ You need **Python 3.11 or newer**, Git, and a repository with at least one commi
 Covenant works on Windows, macOS and Linux.
 
 ```bash
-pipx install covenant-agents        # or: pip install covenant-agents
+pipx install covenant-agents        # or: uv tool install covenant-agents / pip install covenant-agents
 covenant --version
 ```
 

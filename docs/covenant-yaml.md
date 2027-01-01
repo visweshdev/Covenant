@@ -82,7 +82,7 @@ The whole file may sit under a top-level `covenant:` key, as `compile` writes it
 | Value | What happens |
 |---|---|
 | `block` | The action, commit or push is refused, and the agent is told why and how to fix it |
-| `rollback` | Like `block`, and protected files or SQLite rows are put back from a snapshot |
+| `rollback` | Like `block`, and protected files or SQLite rows are put back from a snapshot (saving a backup copy first under `<state-dir>/backups/` and preserving manual edits made between agent turns) |
 | `ask_human` | The agent is stopped and the task is handed to you |
 | `warn` | Reported to the agent and to you, but never blocks (used by `llm_review`) |
 
@@ -94,7 +94,7 @@ do not count as blocks.
 | Value | Means |
 |---|---|
 | `enforced` | Checked |
-| `unenforceable` | Kept so you can see it, but nothing checks it (no checker fits, or offline with no Claude review) |
+| `unenforceable` | Kept so you can see it, but nothing checks it (no checker fits, or offline with no LLM review; flagged with `WARNING: N rule(s) NOT enforced`) |
 | `pending_clarification` | Not checked until a detail is settled: which files, what size limit, which test command |
 
 ## Checker settings
@@ -131,7 +131,7 @@ apart from `llm_review`.
 
 | Checker | Setting | Meaning |
 |---|---|---|
-| `effect_monitor` | `deny` | Operations to forbid: `delete` (renames and drops count), `truncate`, `overwrite` (default `[delete]`) |
+| `effect_monitor` | `deny` | Operations to forbid: `delete` (renames and drops count), `truncate`, `overwrite`, `write` (default `[delete]`) |
 | | `paths` | Protected globs, repo-relative or `~/...`; `**` crosses folders |
 | | `exclude` | Globs carved out of `paths` |
 | | `db_tables` | Protected table names |
@@ -157,7 +157,7 @@ apart from `llm_review`.
 | `no_debug_code` | `include_print` | Python `print()` counts too (default `false`) |
 | `no_suppressions` | `kinds` | Any of `type`, `lint`, `coverage` (default: all) |
 | `large_files` | `max_kb` | Size limit per file (default `1024`) |
-| `llm_review` | `rule` | What Claude should check (default: the rule's words) |
+| `llm_review` | `rule` | What the LLM reviewer should check (default: the rule's words) |
 </details>
 
 <details open>
@@ -170,7 +170,7 @@ apart from `llm_review`.
 | | `allow_hosts` | With `network`: hosts (and their subdomains) that may be reached |
 | `budget` | `max_minutes` | Minutes since the task started |
 | | `max_actions` | Edits, commands, web and MCP calls (reads and searches don't count) |
-| | `max_cost_usd` | Estimated spend, from Claude Code's session log |
+| | `max_cost_usd` | Estimated spend, from Claude Code, Codex CLI, or Gemini CLI session logs (or hook payload usage) |
 | `path_owner` | `owners` | `{"billing/**": ["payments"]}`: which agents may change which folders |
 | `trace_monitor` | `formula` | Required [step formula](rules.md#rules-over-the-agents-steps) |
 | | `test_cmd` | Test command for this rule. Define it inside the rule's `params` |

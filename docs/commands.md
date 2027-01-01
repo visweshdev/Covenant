@@ -25,11 +25,11 @@ These go before the command: `covenant --repo ../api status`.
 
 | Command | What it does | Flags |
 |---|---|---|
-| `covenant compile "<instruction>"` | Writes `covenant.yaml` from plain English | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run`, `--format text\|json` |
+| `covenant compile "<instruction>"` | Writes `covenant.yaml` from plain English | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--strict`, `--dry-run`, `--format text\|json` |
 | `covenant packs` | Lists the rule packs and what's in them | |
 | `covenant suggest` | Proposes rules from the repo's history | `--github`, `--limit N` (default 500) |
 | `covenant validate` | Checks `covenant.yaml` without starting anything | |
-| `covenant init` | Validates, installs git and native agent hooks, starts a task | `--harness auto\|all\|none\|claude\|cursor\|gemini\|codex\|copilot` (repeatable), `--local` (default), `--shared`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
+| `covenant init` | Validates, installs git and native agent hooks, starts a task | `--harness auto\|all\|none\|claude\|cursor\|gemini\|codex\|copilot` (repeatable), `--local` (default), `--shared`, `--strict`, `--no-claude`, `--no-git`, `--no-fast-hooks` |
 | `covenant uninstall` | Removes Covenant's Git hooks and agent hooks from this repo and stops its daemon | `--purge` / `--remove-state` |
 | `covenant start` | Approves the current `covenant.yaml` and begins a fresh task | |
 | `covenant amend "<instruction>"` | Adds rules mid-task and keeps existing history | `--pack NAME` (repeatable), `--offline`, `--backend auto\|anthropic\|api\|openai\|gemini\|claude-code\|codex-cli\|gemini-cli\|offline`, `--model`, `--no-review`, `--unattended`, `--answer Q1=2`, `--yes`, `--dry-run` |

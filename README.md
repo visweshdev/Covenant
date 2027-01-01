@@ -36,7 +36,7 @@ Covenant blocks it (or rolls it back) and tells the agent exactly what broke and
 ## Quick start
 
 ```bash
-pipx install covenant-agents        # or: pip install covenant-agents
+pipx install covenant-agents        # or: uv tool install covenant-agents / pip install covenant-agents
 ```
 
 ```bash
@@ -46,9 +46,16 @@ covenant init
 covenant status
 ```
 
+To remove Covenant cleanly from a repo later (keeps your own Git hooks and harness settings untouched):
+
+```bash
+covenant uninstall                  # removes Covenant's Git and agent hooks (add --purge to delete state)
+pipx uninstall covenant-agents      # or: uv tool uninstall / pip uninstall covenant-agents
+```
+
 - **Requirements:** Python 3.11+ and Git (with at least one commit) on Windows, macOS, or Linux. The `--offline` compiler needs no API key or login.
-- **Automatic hook setup:** `covenant init` validates and pins `covenant.yaml`, installs Git hooks, and wires native hooks for detected coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**; falls back to Claude Code when none are detected). Pass `--harness` to pick specific agents, or `--no-git` if you already manage your own Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
-- **Updates:** Interactive CLIs check PyPI at most once every 6 hours and show a one-line notice when a newer stable release is available; run `covenant update` to upgrade. Background auto-updates are **opt-in** (`covenant update --auto on`, or set `COVENANT_NO_UPDATE=1` to disable checks).
+- **Automatic hook setup:** `covenant init` validates and pins `covenant.yaml`, installs Git hooks, and wires native hooks for detected coding agents (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**; falls back to Claude Code when none are detected). Claude Code hooks write to `.claude/settings.local.json` by default so local paths aren't committed. Pass `--harness all` to wire every agent, or `--no-git` if you already use Husky or custom Git hooks ([Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)).
+- **Updates & zero-network mode:** No telemetry or analytics are ever collected. Interactive CLIs check PyPI at most once every 6 hours for a newer stable version (`covenant update` upgrades on demand; background auto-updates are **off by default** and opt-in via `covenant update --auto on`). Using `--offline` with `COVENANT_NO_UPDATE=1` makes **zero outbound network calls**.
 
 > **Tip:** Start from a built-in rule pack with `covenant compile --offline --pack hotfix "fix the login crash"`, list packs with `covenant packs`, or generate rule ideas from your Git history with `covenant suggest`.
 
@@ -58,10 +65,10 @@ covenant status
   <img src="https://raw.githubusercontent.com/visweshdev/Covenant/main/docs/assets/how-it-works.svg" width="100%" alt="Covenant compiles plain English into typed rules that can run through agent hooks, Git hooks, and CI">
 </p>
 
-1. **Write rules in plain English (`covenant compile`).** Covenant maps each constraint to a real checker and repo-specific settings in `covenant.yaml`. Use the built-in offline compiler, an API key (Anthropic, OpenAI-compatible, or Gemini), or a logged-in CLI (`claude`, `codex`, `gemini`).
-2. **Review and approve (`covenant init` / `covenant start`).** Check the generated paths, API scope, and test command. Approving locks the rules so the agent cannot weaken or edit them mid-task.
-3. **Block mistakes automatically.** Agent hooks stop dangerous commands and protected-file edits *before* they run; Git hooks check commits and pushes; CI checks pull requests against your target branch's rules.
-4. **Tell the agent how to recover.** Every block includes the rule that fired, the exact evidence, and a repair hint. Rules can `block`, `warn`, `rollback` protected files/SQLite rows, or `ask_human`. Run `covenant explain` anytime for a plain-English summary.
+1. **Write rules in plain English (`covenant compile`).** Covenant maps each constraint to a real checker and repo-specific settings in `covenant.yaml`. Use the built-in `--offline` compiler, an API key (Anthropic, OpenAI-compatible, or Gemini), or a logged-in CLI (`claude`, `codex`, `gemini`). Rules without a matching checker are clearly flagged with `WARNING: N rule(s) NOT enforced` instead of silently passing.
+2. **Review and approve (`covenant init` / `covenant start`).** Check the generated paths, API scope, and test command. Approving pins the rules so the agent cannot weaken or edit them mid-task.
+3. **Block mistakes automatically.** Agent hooks stop dangerous commands and protected-file edits *before* they run; Git `pre-commit` and `pre-push` hooks check commits and non-fast-forward force-pushes; CI checks pull requests against your target branch's rules.
+4. **Tell the agent how to recover.** Every block includes the rule that fired, the exact evidence, and a repair hint. Rules can `block`, `warn`, `rollback` agent-made changes to protected files/SQLite rows (saving a backup copy first while preserving your own manual edits), or `ask_human`. Run `covenant explain` anytime for a plain-English summary.
 
 Here is what a compiled `covenant.yaml` looks like:
 
@@ -114,7 +121,7 @@ See the [rules file reference](https://github.com/visweshdev/Covenant/blob/main/
 | You say | What Covenant checks |
 |---|---|
 | *"don't change public APIs"* | Exported names and signatures in Python, TypeScript, Go, Rust, and Java |
-| *"don't delete user data"*, *"don't touch config/"* | Protected paths and SQLite rows, with automatic rollback when configured |
+| *"don't delete user data"*, *"don't touch config/"* | Protected paths and SQLite rows, with backup-before-restore rollback for agent changes (your manual edits are preserved) |
 | *"no destructive migrations"* | Blocks dropped tables or columns, truncation, and destructive type changes |
 | *"only update requests"*, *"no new dependencies"* | Allows only approved packages and blocks unexpected major bumps |
 | *"only change files in src/"* | Keeps every edit inside the folders you allow |
@@ -122,12 +129,12 @@ See the [rules file reference](https://github.com/visweshdev/Covenant/blob/main/
 | *"keep the change under 200 lines"*, *"no files over 5 MB"* | Enforces file-count, line-diff, and per-file size limits |
 | *"no debug prints"*, *"don't silence type errors"* | Catches leftover breakpoints/logs and new suppressions (`@ts-ignore`, `# type: ignore`) |
 | *"run tests before committing"*, *"push at most once"* | Enforces the order and count of edits, test runs, commits, and pushes |
-| *"never force push"*, *"don't deploy"*, *"never run destructive SQL"* | Stops dangerous shell commands before they run (16 categories) |
+| *"never force push"*, *"don't deploy"*, *"never run destructive SQL"* | Stops dangerous shell commands before they run (16 categories), plus Git `pre-push` ancestry checks that block non-fast-forward force-pushes however the command is written |
 | *"only reach pypi.org and github.com"* | Restricts network hosts in commands, Git remotes, installs, and fetches |
 | *"only the payments agent may edit billing/"* | Enforces folder ownership across multiple agents |
 | *"stop after 20 minutes"*, *"spend at most $2"* | Enforces wall-clock time, action-count, and multi-provider cost budgets |
 
-For rules no deterministic checker covers, Covenant also includes an optional advisory `llm_review` checker.
+Rules that no deterministic checker covers are marked `unenforceable` with a clear `WARNING: N rule(s) NOT enforced` banner (or reviewed by the optional advisory `llm_review` checker).
 
 <p align="right"><a href="https://github.com/visweshdev/Covenant/blob/main/docs/rules.md"><b>Every checker, phrase and rule pack →</b></a></p>
 
@@ -137,11 +144,11 @@ For rules no deterministic checker covers, Covenant also includes an optional ad
 <tr>
   <td width="33%" valign="top"><h3>🤖 Native Agent Hooks</h3>Pre- and post-tool hooks for <b>Claude Code</b>, <b>Cursor</b>, <b>Gemini CLI</b>, <b>Codex CLI</b>, and <b>GitHub Copilot / VS Code</b> block dangerous commands and edits before they execute.</td>
   <td width="33%" valign="top"><h3>🧩 MCP &amp; Any LLM</h3>Built-in MCP server for any client, plus zero-dependency compile and review backends for OpenAI-compatible endpoints, Gemini, Anthropic, and local CLI logins.</td>
-  <td width="33%" valign="top"><h3>🌿 Git</h3>Pre-commit and pre-push hooks block bad commits and force-pushes locally before code ever leaves your machine.</td>
+  <td width="33%" valign="top"><h3>🌿 Git</h3>Pre-commit and pre-push hooks block bad commits and non-fast-forward force-pushes locally before code ever leaves your machine.</td>
 </tr>
 <tr>
   <td width="33%" valign="top"><h3>✅ GitHub &amp; CI</h3>The GitHub Action checks PRs against your repo's base rules and posts inline comments on violations. Other CI systems run <code>covenant ci</code>.</td>
-  <td width="33%" valign="top"><h3>🧑‍💻 VS Code</h3>Workspace sidebar with live violations, searchable rules, starter prompts, rule packs, Git suggestions, budget meters, Python auto-discovery, and one-click hook setup.</td>
+  <td width="33%" valign="top"><h3>🧑‍💻 VS Code</h3>Workspace sidebar with live findings, searchable rules, starter prompts, rule packs, Git suggestions, budget meters, and one-click hook setup (install via <code>.vsix</code> from <a href="https://github.com/visweshdev/Covenant/releases/latest">Releases</a>).</td>
   <td width="33%" valign="top"><h3>🐳 Docker</h3><code>covenant sandbox</code> isolates the agent behind an HTTP(S) host allowlist proxy with a separate hook state volume.</td>
 </tr>
 </table>
@@ -183,6 +190,7 @@ See the full [Safety model](https://github.com/visweshdev/Covenant/blob/main/doc
 |---|---|
 | ↩️ **Undo** | Automatic restore points before risky steps; `covenant undo` puts the working tree back |
 | 💬 **Explain** | `covenant explain` shows what was blocked, why, and how to fix it in plain words |
+| 🧹 **Clean uninstall** | `covenant uninstall` removes Covenant's Git & agent hooks while keeping yours intact; missing-package hooks print removal commands instead of breaking commits |
 | 🔔 **Alerts** | Slack, webhook, or email alerts when an agent needs a human |
 | 📊 **Dashboard** | Local web UI with every repo's rules, block timeline, rule editor, and task replay |
 | 👥 **Team policies** | Shared rules loaded from a file or HTTPS URL, optionally pinned by SHA-256 |

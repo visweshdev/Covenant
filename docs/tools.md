@@ -25,7 +25,7 @@ The dashboard lists repositories with state under the default workspaces directo
 | **Rules** | Each repo's rules, with how close each is to handing over to a human |
 | **Timeline** | Blocks and reports over time |
 | **Activity** | Recent events and protected paths |
-| **Editor** | Write a rule in plain English and Claude drafts it; check it, then save and approve. Added rules apply from now on, like `covenant amend`; changing or removing one restarts the task, after asking |
+| **Editor** | Write a rule in plain English and Covenant drafts it; check it, then save and approve. Added rules apply from now on, like `covenant amend`; changing or removing one restarts the task, after asking |
 | **Replay** | Step through recorded events and reports for the current task or up to 30 archived tasks |
 
 | Flag | Default | Meaning |

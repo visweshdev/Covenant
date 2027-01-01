@@ -35,7 +35,7 @@
 <td valign="top">
 <img src="assets/icons/agents.svg" width="40" align="left" hspace="10" alt="">
 <a href="agents.md"><b>Agents</b></a><br>
-<sub>Claude Code hooks, Cursor and Codex over MCP, any agent with <code>record</code>, git hooks, the hook server, Docker and VS Code.</sub>
+<sub>Native hooks for Claude Code, Cursor, Gemini CLI, Codex CLI &amp; GitHub Copilot, MCP, git hooks, hook server, Docker and VS Code.</sub>
 </td>
 </tr>
 <tr>
@@ -86,10 +86,11 @@
 | Keep an agent inside `src/` | [What the compiler understands](rules.md#what-the-compiler-understands) |
 | Make sure tests pass before every commit | [Rules over the agent's steps](rules.md#rules-over-the-agents-steps) |
 | Cap a task's time or cost | [Budgets](rules.md#refused-commands) |
-| Use Covenant with Cursor or Codex | [MCP clients](agents.md#cursor-codex-and-other-mcp-clients) |
+| Use Covenant with Claude Code, Cursor, Gemini, Codex, or Copilot | [Native agent hooks](agents.md#native-agent-hooks) |
 | Run an agent in Docker | [Sandbox](agents.md#sandbox) |
 | Check pull requests | [GitHub Action](ci.md#github-action) |
 | Undo what an agent did | [Undo](tools.md#undo) |
+| Remove Covenant cleanly | [Removing Covenant](getting-started.md#removing-covenant) |
 | Get a Slack message when an agent is stuck | [Alerts](tools.md#alerts) |
 | Share rules across a team | [Team policies](tools.md#team-policies) |
 | Tune a rule by hand | [Checker settings](covenant-yaml.md#checker-settings) |

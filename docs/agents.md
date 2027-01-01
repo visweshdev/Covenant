@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/headers/agents.svg" width="100%" alt="Agents: Claude Code, Cursor, Codex, git, the hook server, Docker and VS Code."></p>
+<p align="center"><img src="assets/headers/agents.svg" width="100%" alt="Agents: Claude Code, Cursor, Gemini CLI, Codex, Copilot, Git, Docker and VS Code."></p>
 
 <p align="center"><sub><a href="../README.md">Covenant</a> › <a href="README.md">Docs</a> › Agents</sub></p>
 
