@@ -1,21 +1,31 @@
 name: pr-bot
 
 on:
-  pull_request_target:
-    types: [opened, edited, reopened, synchronize, ready_for_review]
+  workflow_run:
+    workflows: ["tests"]
+    types: [requested, completed]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Pull request number to triage"
+        type: number
+        required: true
 
 permissions:
   pull-requests: write
   issues: write
 
 concurrency:
-  group: pr-bot-${{ github.event.pull_request.number }}
+  group: pr-bot-${{ github.event.workflow_run.head_sha || github.event.inputs.pr_number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   triage-and-verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
-    # SECURITY: Never check out or execute untrusted PR code under pull_request_target.
+    # SECURITY: Never check out or execute untrusted PR code under workflow_run.
     # This job inspects GitHub API metadata only (PR body, changed paths, labels, comments).
     steps:
       - name: Generate Covenant Bot token
@@ -33,18 +43,52 @@ jobs:
           script: |
             const MAINTAINER = "visweshdev";
             const MARKER = "<!-- covenant-pr-bot -->";
+            const { owner, repo } = context.repo;
 
-            const pr = context.payload.pull_request;
-            if (!pr) return;
+            // Resolve the target PR (works for both same-repo and fork PRs).
+            let prNumber = null;
+            if (context.eventName === "workflow_dispatch") {
+              prNumber = Number(context.payload.inputs?.pr_number);
+            } else {
+              const wr = context.payload.workflow_run;
+              if (!wr || wr.event !== "pull_request") {
+                core.info("Workflow run is not for a pull_request event; skipping.");
+                return;
+              }
+              if (wr.pull_requests && wr.pull_requests.length > 0) {
+                prNumber = wr.pull_requests[0].number;
+              } else if (wr.head_sha) {
+                const openPrs = await github.paginate(github.rest.pulls.list, {
+                  owner,
+                  repo,
+                  state: "open",
+                  per_page: 50,
+                });
+                const match = openPrs.find((p) => p.head?.sha === wr.head_sha);
+                if (match) prNumber = match.number;
+              }
+            }
+
+            if (!prNumber) {
+              core.info("Could not match an open pull request for this run; skipping.");
+              return;
+            }
+
+            const { data: pr } = await github.rest.pulls.get({
+              owner,
+              repo,
+              pull_number: prNumber,
+            });
+            if (pr.state !== "open") {
+              core.info(`PR #${prNumber} is ${pr.state}; skipping.`);
+              return;
+            }
 
             const author = pr.user?.login || "";
             if (pr.user?.type === "Bot") {
               core.info(`Skipping bot PR from ${author}.`);
               return;
             }
-
-            const { owner, repo } = context.repo;
-            const prNumber = pr.number;
 
             // 1. Auto-assign maintainer (and request review on non-draft PRs from contributors).
             const existingAssignees = (pr.assignees || []).map((a) => a.login.toLowerCase());
@@ -139,7 +183,7 @@ jobs:
             const touchesPythonSrc = filenames.some((p) => p.startsWith("src/covenant/") && p.endsWith(".py"));
             const touchesPythonTests = filenames.some((p) => p.startsWith("tests/"));
             const touchesExtSrc = filenames.some(
-              (p) => (p.startsWith("vscode-extension/src/") || p.startsWith("vscode-extension/media/"))
+              (p) => p.startsWith("vscode-extension/src/") || p.startsWith("vscode-extension/media/")
             );
             const touchesExtTests = filenames.some((p) => p.startsWith("vscode-extension/test/"));
 
@@ -196,6 +240,18 @@ jobs:
               });
             }
 
+            const wr = context.payload.workflow_run;
+            if (wr && wr.status === "completed") {
+              const ok = wr.conclusion === "success";
+              checks.push({
+                name: "CI (`tests`)",
+                status: ok ? "✅" : "❌",
+                detail: ok
+                  ? `[All CI checks passed](${wr.html_url})`
+                  : `[CI finished with \`${wr.conclusion}\`](${wr.html_url})`,
+              });
+            }
+
             const localChecks = [];
             if (touchesPythonSrc || touchesPythonTests || filenames.some((p) => p.startsWith("scripts/") || p.startsWith("bench/"))) {
               localChecks.push("`python -m pytest -q && ruff check src tests scripts bench/measure_enforcement.py && mypy src scripts bench/measure_enforcement.py`");
@@ -225,7 +281,7 @@ jobs:
               "|---|---|---|",
               rows,
               "",
-              "CI will run the full test matrix (`pytest`, `ruff`, `mypy`, extension tests) plus Covenant's own PR policy check (`.github/covenant.yaml`) automatically.",
+              "CI runs the full test matrix (`pytest`, `ruff`, `mypy`, extension tests) plus Covenant's own PR policy check (`.github/covenant.yaml`).",
             ];
 
             if (localChecks.length > 0) {

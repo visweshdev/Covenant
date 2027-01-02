@@ -55,7 +55,9 @@ def test_bot_workflows_parse_and_follow_security_invariants() -> None:
     assert pr_format["permissions"] == {"contents": "write", "pull-requests": "write", "issues": "write"}
     assert maintenance["permissions"] == {"contents": "write", "pull-requests": "write", "issues": "write"}
 
-    # pull_request_target workflow must never check out or run shell commands from untrusted PRs.
+    # pr-bot must use workflow_run (not blocked pull_request_target) and never check out or run PR code.
+    pr_bot_on = pr_bot.get("on") or pr_bot.get(True) or {}
+    assert "workflow_run" in pr_bot_on and "pull_request_target" not in pr_bot_on
     for job in pr_bot["jobs"].values():
         for step in job["steps"]:
             assert "checkout" not in str(step.get("uses", "")).lower()
