@@ -7,6 +7,7 @@
   <a href="https://pypi.org/project/covenant-agents/"><img src="https://img.shields.io/pypi/pyversions/covenant-agents?style=flat-square&color=b5452f&labelColor=1d1b19" alt="Python versions"></a>
   <a href="https://github.com/visweshdev/Covenant/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/visweshdev/Covenant/ci.yml?branch=main&style=flat-square&labelColor=1d1b19&label=tests" alt="Tests"></a>
   <a href="https://github.com/visweshdev/Covenant/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-b5452f?style=flat-square&labelColor=1d1b19" alt="MIT license"></a>
+  <a href="https://github.com/visweshdev/Covenant/stargazers"><img src="https://img.shields.io/github/stars/visweshdev/Covenant?style=flat-square&color=b5452f&labelColor=1d1b19&label=stars" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
@@ -223,6 +224,8 @@ see [CONTRIBUTING.md](https://github.com/visweshdev/Covenant/blob/main/CONTRIBUT
 code, checkers, or benchmark tasks, or read
 [SECURITY.md](https://github.com/visweshdev/Covenant/blob/main/SECURITY.md) to report a way around
 Covenant privately.
+
+If Covenant saved you from a bad agent edit or force-push, consider giving the repo a ⭐ — it helps more developers find it!
 
 <br>
 

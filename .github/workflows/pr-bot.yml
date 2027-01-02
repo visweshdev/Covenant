@@ -291,6 +291,10 @@ jobs:
               }
             }
 
+            if (isFirstTimer) {
+              bodyParts.push("", "_If you find Covenant useful, a ⭐ on the repo helps more developers discover it!_");
+            }
+
             const commentBody = bodyParts.join("\n");
 
             // 4. Create or update a single sticky bot comment.
