@@ -114,11 +114,15 @@ gets a few seconds, and failures are only noted in `alerts.log`.
 ```bash
 covenant suggest              # reads the last 500 commits (--limit N)
 covenant suggest --github     # also recent PR review comments, through the gh CLI
+covenant suggest --format json  # for scripts and editors
 ```
 
 It reads the repo's history for reverted changes, removed secrets, deleted tests, debug code
 cleaned up later, restored APIs and rolled-back upgrades, and proposes a rule for each, with
 the commits that suggested it.
+
+With `--format json` it prints a list of objects with `rule`, `why`, `evidence` (up to five
+entries) and `score`, highest score first, or `[]` when nothing was found.
 
 ## Team policies
 

@@ -83,6 +83,7 @@ def _parser() -> argparse.ArgumentParser:
     sug = sub.add_parser("suggest", help="suggest rules from this repo's history (reverts, removed secrets, PR reviews)")
     sug.add_argument("--github", action="store_true", help="also read recent PR review comments with the gh CLI")
     sug.add_argument("--limit", type=int, default=500, help="commits to read (default 500)")
+    sug.add_argument("--format", choices=["text", "json"], default="text")
     al = sub.add_parser("alerts", help="show alert settings, or send a test alert")
     al.add_argument("action", nargs="?", choices=["show", "test"], default="show")
     sbx = sub.add_parser("sandbox", help="run the agent in Docker, with Covenant's state and the internet out of its reach")
@@ -859,10 +860,15 @@ def _dispatch(args: argparse.Namespace, repo: Path, covenant_path: Path) -> int:
             print(explain.explain(entries, args.n))
         return 0
     if args.command == "suggest":
+        from dataclasses import asdict
+
         from . import suggest
 
         found = suggest.suggest(repo, args.limit, github=args.github)
-        print(suggest.render(found))
+        if args.format == "json":
+            print(json.dumps([asdict(s) for s in found], indent=2))
+        else:
+            print(suggest.render(found))
         return 0
     if args.command == "alerts":
         from . import alerts
