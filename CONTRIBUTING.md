@@ -2,6 +2,8 @@
 
 Bug reports, new checkers, benchmark tasks and fixes are all welcome. Thanks for helping.
 
+> Want to pick up an open issue? Comment `/claim` on it to self-assign (up to 2 open issues at a time; comment `/unclaim` if your plans change).
+
 **On this page:** [Set up](#set-up) · [Where things are](#where-things-are) ·
 [Before opening a pull request](#before-opening-a-pull-request) · [Adding a checker](#adding-a-checker) ·
 [Releasing](#releasing)

@@ -1,0 +1,267 @@
+name: pr-bot
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: pr-bot-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage-and-verify:
+    runs-on: ubuntu-latest
+    # SECURITY: Never check out or execute untrusted PR code under pull_request_target.
+    # This job inspects GitHub API metadata only (PR body, changed paths, labels, comments).
+    steps:
+      - name: Generate Covenant Bot token
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.COVENANT_BOT_APP_ID }}
+          private-key: ${{ secrets.COVENANT_BOT_PRIVATE_KEY }}
+
+      - name: Assign reviewer, apply area labels, and verify PR checklist
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.app-token.outputs.token || github.token }}
+          script: |
+            const MAINTAINER = "visweshdev";
+            const MARKER = "<!-- covenant-pr-bot -->";
+
+            const pr = context.payload.pull_request;
+            if (!pr) return;
+
+            const author = pr.user?.login || "";
+            if (pr.user?.type === "Bot") {
+              core.info(`Skipping bot PR from ${author}.`);
+              return;
+            }
+
+            const { owner, repo } = context.repo;
+            const prNumber = pr.number;
+
+            // 1. Auto-assign maintainer (and request review on non-draft PRs from contributors).
+            const existingAssignees = (pr.assignees || []).map((a) => a.login.toLowerCase());
+            if (existingAssignees.length === 0) {
+              try {
+                await github.rest.issues.addAssignees({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  assignees: [MAINTAINER],
+                });
+              } catch (err) {
+                core.warning(`Could not assign ${MAINTAINER}: ${err.message}`);
+              }
+            }
+
+            const existingReviewers = (pr.requested_reviewers || []).map((r) => r.login.toLowerCase());
+            if (
+              !pr.draft &&
+              author.toLowerCase() !== MAINTAINER.toLowerCase() &&
+              !existingReviewers.includes(MAINTAINER.toLowerCase())
+            ) {
+              try {
+                await github.rest.pulls.requestReviewers({
+                  owner,
+                  repo,
+                  pull_number: prNumber,
+                  reviewers: [MAINTAINER],
+                });
+              } catch (err) {
+                core.warning(`Could not request review from ${MAINTAINER}: ${err.message}`);
+              }
+            }
+
+            // 2. Fetch changed files via GitHub API and apply area labels.
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner,
+              repo,
+              pull_number: prNumber,
+              per_page: 100,
+            });
+            const filenames = files.map((f) => f.filename);
+
+            const labelRules = [
+              { label: "python", test: (p) => p.startsWith("src/covenant/") || p === "pyproject.toml" },
+              { label: "vscode-extension", test: (p) => p.startsWith("vscode-extension/") },
+              {
+                label: "documentation",
+                test: (p) =>
+                  p.startsWith("docs/") ||
+                  /^(README|CHANGELOG|CONTRIBUTING|SECURITY)\.md$/i.test(p) ||
+                  p === "vscode-extension/README.md" ||
+                  p === "bench/README.md",
+              },
+              { label: "ci", test: (p) => p.startsWith(".github/") || p.startsWith("scripts/") || p === "action.yml" },
+              { label: "benchmarks", test: (p) => p.startsWith("bench/") },
+              { label: "tests", test: (p) => p.startsWith("tests/") || p.startsWith("vscode-extension/test/") },
+            ];
+
+            const existingLabels = new Set((pr.labels || []).map((l) => l.name));
+            const labelsToAdd = labelRules
+              .filter((r) => filenames.some(r.test) && !existingLabels.has(r.label))
+              .map((r) => r.label);
+
+            if (labelsToAdd.length > 0) {
+              try {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: prNumber,
+                  labels: labelsToAdd,
+                });
+              } catch (err) {
+                core.warning(`Could not add labels (${labelsToAdd.join(", ")}): ${err.message}`);
+              }
+            }
+
+            // 3. Verify PR hygiene (summary, linked issue, tests for code changes, lockfile sync).
+            const rawBody = pr.body || "";
+            const cleanedBody = rawBody
+              .replace(/<!--[\s\S]*?-->/g, "")
+              .replace(/^##\s+(Summary|Related issues|Verification|Checklist)\s*$/gim, "")
+              .replace(/^- \[[ xX]\].*$/gm, "")
+              .replace(/See \[CONTRIBUTING\.md\].*$/gim, "")
+              .trim();
+            const hasSummary = cleanedBody.length >= 15;
+
+            const issueRefRegex =
+              /(?:(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#\d+|#\d+|github\.com\/[^/\s]+\/[^/\s]+\/issues\/\d+)/i;
+            const hasLinkedIssue = issueRefRegex.test(rawBody);
+
+            const touchesPythonSrc = filenames.some((p) => p.startsWith("src/covenant/") && p.endsWith(".py"));
+            const touchesPythonTests = filenames.some((p) => p.startsWith("tests/"));
+            const touchesExtSrc = filenames.some(
+              (p) => (p.startsWith("vscode-extension/src/") || p.startsWith("vscode-extension/media/"))
+            );
+            const touchesExtTests = filenames.some((p) => p.startsWith("vscode-extension/test/"));
+
+            let testsStatus = "✅";
+            let testsNote = "No production source files changed (tests optional)";
+            if (touchesPythonSrc || touchesExtSrc) {
+              const missing = [];
+              if (touchesPythonSrc && !touchesPythonTests) missing.push("Python (`tests/`)");
+              if (touchesExtSrc && !touchesExtTests) missing.push("VS Code extension (`vscode-extension/test/`)");
+              if (missing.length === 0) {
+                testsStatus = "✅";
+                testsNote = "Tests updated alongside source changes";
+              } else {
+                testsStatus = "⚠️";
+                testsNote = `Source changed without test updates in ${missing.join(" and ")} — add tests if behavior changed`;
+              }
+            }
+
+            const pkgFile = files.find((f) => f.filename === "vscode-extension/package.json");
+            const touchesExtDeps = Boolean(
+              pkgFile && pkgFile.patch && /"(?:dev|optional|peer)?[dD]ependencies"/.test(pkgFile.patch)
+            );
+            const touchesLockfile = filenames.includes("vscode-extension/package-lock.json");
+
+            const checks = [
+              {
+                name: "Summary",
+                status: hasSummary ? "✅" : "⚠️",
+                detail: hasSummary
+                  ? "PR description looks good"
+                  : "Please add a short summary of what changed and why",
+              },
+              {
+                name: "Linked issue",
+                status: hasLinkedIssue ? "✅" : "ℹ️",
+                detail: hasLinkedIssue
+                  ? "References an issue"
+                  : "No issue reference found (add `Closes #N` if this resolves an issue)",
+              },
+              {
+                name: "Tests",
+                status: testsStatus,
+                detail: testsNote,
+              },
+            ];
+
+            if (touchesExtDeps) {
+              checks.push({
+                name: "Extension lockfile",
+                status: touchesLockfile ? "✅" : "⚠️",
+                detail: touchesLockfile
+                  ? "`vscode-extension/package-lock.json` updated"
+                  : "`vscode-extension/package.json` dependencies changed without updating `package-lock.json` (`npm ci` may fail)",
+              });
+            }
+
+            const localChecks = [];
+            if (touchesPythonSrc || touchesPythonTests || filenames.some((p) => p.startsWith("scripts/") || p.startsWith("bench/"))) {
+              localChecks.push("`python -m pytest -q && ruff check src tests scripts bench/measure_enforcement.py && mypy src scripts bench/measure_enforcement.py`");
+            }
+            if (touchesExtSrc || touchesExtTests || filenames.includes("vscode-extension/package.json")) {
+              localChecks.push("`npm --prefix vscode-extension test`");
+            }
+
+            const isFirstTimer = ["FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "NONE"].includes(
+              pr.author_association
+            );
+            const greeting = isFirstTimer
+              ? `Hey @${author}, welcome to Covenant and thanks for opening this PR! 🙌`
+              : `Thanks for the PR @${author}!`;
+
+            const rows = checks.map((c) => `| ${c.status} | **${c.name}** | ${c.detail} |`).join("\n");
+            const allLabels = Array.from(new Set([...existingLabels, ...labelsToAdd]));
+            const labelLine = allLabels.length > 0 ? allLabels.map((l) => `\`${l}\``).join(", ") : "_none_";
+
+            const bodyParts = [
+              MARKER,
+              greeting,
+              "",
+              `I've routed this to @${MAINTAINER} and tagged the area (${labelLine}). Here's a quick pre-review check:`,
+              "",
+              "| Status | Check | Details |",
+              "|---|---|---|",
+              rows,
+              "",
+              "CI will run the full test matrix (`pytest`, `ruff`, `mypy`, extension tests) plus Covenant's own PR policy check (`.github/covenant.yaml`) automatically.",
+            ];
+
+            if (localChecks.length > 0) {
+              bodyParts.push("", "**Handy local checks for this PR:**");
+              for (const cmd of localChecks) {
+                bodyParts.push(`- ${cmd}`);
+              }
+            }
+
+            const commentBody = bodyParts.join("\n");
+
+            // 4. Create or update a single sticky bot comment.
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner,
+              repo,
+              issue_number: prNumber,
+              per_page: 100,
+            });
+            const existingComment = comments.find(
+              (c) => c.user?.type === "Bot" && (c.body || "").includes(MARKER)
+            );
+
+            if (existingComment) {
+              if (existingComment.body !== commentBody) {
+                await github.rest.issues.updateComment({
+                  owner,
+                  repo,
+                  comment_id: existingComment.id,
+                  body: commentBody,
+                });
+              }
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: prNumber,
+                body: commentBody,
+              });
+            }

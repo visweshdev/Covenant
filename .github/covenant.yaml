@@ -1,0 +1,64 @@
+# Repository-level Covenant policy checked automatically on pull requests via `covenant ci`.
+# Kept under .github/ so contributors working on Covenant locally aren't auto-prompted for a task.
+covenant:
+  instruction: >-
+    Don't commit secrets or API keys, leave no debug code in source files,
+    don't add new lint or type suppressions in source files, don't delete or
+    skip tests, and don't commit files over 2 MB.
+  goal:
+    action: pull_request_guardrails
+    scope: [src/, vscode-extension/, scripts/, tests/, docs/, .github/]
+  clauses:
+    - id: C1
+      kind: SemanticInvariant
+      source_span: "don't commit secrets or API keys"
+      checker: secret_scan
+      params:
+        baseline: HEAD
+        exclude:
+          - "tests/**"
+          - "bench/**"
+      on_violation: block
+
+    - id: C2
+      kind: SemanticInvariant
+      source_span: "no leftover debug code in source files"
+      checker: no_debug_code
+      params:
+        baseline: HEAD
+        include_print: false
+        exclude:
+          - "tests/**"
+          - "bench/**"
+          - "examples/**"
+      on_violation: block
+
+    - id: C3
+      kind: SemanticInvariant
+      source_span: "don't add new lint or type suppressions in source files"
+      checker: no_suppressions
+      params:
+        baseline: HEAD
+        exclude:
+          - "tests/**"
+          - "bench/**"
+      on_violation: block
+
+    - id: C4
+      kind: SemanticInvariant
+      source_span: "don't delete or skip tests"
+      checker: test_guard
+      params:
+        baseline: HEAD
+        exclude:
+          - "bench/**"
+      on_violation: block
+
+    - id: C5
+      kind: SemanticInvariant
+      source_span: "don't commit files over 2 MB"
+      checker: large_files
+      params:
+        baseline: HEAD
+        max_kb: 2048
+      on_violation: block

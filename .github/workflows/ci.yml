@@ -19,6 +19,22 @@ jobs:
       - run: mypy src scripts bench/measure_enforcement.py
       - run: python bench/measure_enforcement.py --check
 
+  covenant:
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: python -m pip install .
+      - name: Run Covenant PR policy check
+        env:
+          COVENANT_BASE: ${{ github.event.pull_request.base.sha }}
+        run: python -m covenant --covenant .github/covenant.yaml ci --base "$COVENANT_BASE" --no-tests --format github
+
   test:
     strategy:
       fail-fast: false

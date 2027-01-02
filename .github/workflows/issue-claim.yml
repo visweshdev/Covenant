@@ -1,0 +1,167 @@
+name: issue-claim
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  issues: write
+
+jobs:
+  handle-claim:
+    if: ${{ !github.event.issue.pull_request && github.event.issue.state == 'open' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Covenant Bot token
+        id: app-token
+        continue-on-error: true
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.COVENANT_BOT_APP_ID }}
+          private-key: ${{ secrets.COVENANT_BOT_PRIVATE_KEY }}
+
+      - name: Process /claim and /unclaim commands
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.app-token.outputs.token || github.token }}
+          script: |
+            const MAX_CLAIMS = 2;
+            const MAINTAINERS = new Set(["visweshdev"]);
+
+            const sender = context.payload.sender;
+            if (!sender || sender.type === "Bot") {
+              core.info("Ignoring comment from bot account.");
+              return;
+            }
+
+            const actor = sender.login;
+            const { owner, repo } = context.repo;
+            const issue = context.payload.issue;
+            const issueNumber = issue.number;
+            const isMaintainer =
+              MAINTAINERS.has(actor) ||
+              ["OWNER", "MEMBER", "COLLABORATOR"].includes(context.payload.comment.author_association);
+
+            // Strip fenced code blocks so examples mentioning /claim don't trigger assignment.
+            const rawBody = context.payload.comment.body || "";
+            const bodyWithoutFences = rawBody.replace(/```[\s\S]*?```/g, "");
+            const lines = bodyWithoutFences
+              .split(/\r?\n/)
+              .map((line) => line.trim())
+              .filter(Boolean);
+
+            let action = null;
+            let targetUser = actor;
+
+            for (const line of lines) {
+              const claimMatch = line.match(/^\/(?:claim|assign)(?:\s+@?([a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?))?$/i);
+              if (claimMatch) {
+                action = "claim";
+                if (claimMatch[1] && isMaintainer) {
+                  targetUser = claimMatch[1];
+                }
+                break;
+              }
+              if (/^\/(?:unclaim|unassign)$/i.test(line)) {
+                action = "unclaim";
+                break;
+              }
+            }
+
+            if (!action) {
+              core.info("No /claim or /unclaim command found.");
+              return;
+            }
+
+            const currentAssignees = (issue.assignees || []).map((a) => a.login);
+
+            const reply = async (body) => {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                body,
+              });
+            };
+
+            if (action === "unclaim") {
+              if (currentAssignees.length === 0) {
+                await reply(`@${actor} this issue is already unassigned.`);
+                return;
+              }
+              const toRemove = currentAssignees.includes(actor)
+                ? [actor]
+                : isMaintainer
+                  ? currentAssignees
+                  : [];
+              if (toRemove.length === 0) {
+                await reply(
+                  `@${actor} only the current assignee (${currentAssignees.map((u) => `@${u}`).join(", ")}) or a maintainer can unclaim this issue.`
+                );
+                return;
+              }
+              await github.rest.issues.removeAssignees({
+                owner,
+                repo,
+                issue_number: issueNumber,
+                assignees: toRemove,
+              });
+              await reply(
+                `Thanks for the heads-up @${actor}! Unassigned ${toRemove.map((u) => `@${u}`).join(", ")} — this issue is open again for anyone who wants to pick it up with \`/claim\`.`
+              );
+              return;
+            }
+
+            // action === "claim"
+            if (currentAssignees.some((u) => u.toLowerCase() === targetUser.toLowerCase())) {
+              await reply(`@${targetUser} you're already assigned to this issue — feel free to open a draft PR whenever you're ready!`);
+              return;
+            }
+
+            if (currentAssignees.length > 0 && !isMaintainer) {
+              const assignedList = currentAssignees.map((u) => `@${u}`).join(", ");
+              const openUrl = `https://github.com/${owner}/${repo}/issues?q=is%3Aissue+is%3Aopen+no%3Aassignee`;
+              await reply(
+                `Hey @${actor}, thanks for offering to help! This one is currently assigned to ${assignedList}. ` +
+                `You can check [other open unassigned issues](${openUrl}) to pick one up.`
+              );
+              return;
+            }
+
+            const targetIsMaintainer = MAINTAINERS.has(targetUser);
+            if (!targetIsMaintainer) {
+              const openAssigned = await github.rest.issues.listForRepo({
+                owner,
+                repo,
+                state: "open",
+                assignee: targetUser,
+                per_page: 20,
+              });
+              const activeIssues = openAssigned.data.filter(
+                (i) => !i.pull_request && i.number !== issueNumber
+              );
+              if (activeIssues.length >= MAX_CLAIMS) {
+                const links = activeIssues.map((i) => `#${i.number}`).join(", ");
+                await reply(
+                  `Hey @${targetUser}, you already have ${activeIssues.length} open issues assigned (${links}), ` +
+                  `and we cap self-claims at ${MAX_CLAIMS} at a time so everyone gets a chance to jump in. ` +
+                  `Wrap up one of those (or comment \`/unclaim\` on it) and then comment \`/claim\` here again!`
+                );
+                return;
+              }
+            }
+
+            await github.rest.issues.addAssignees({
+              owner,
+              repo,
+              issue_number: issueNumber,
+              assignees: [targetUser],
+            });
+
+            const contributingUrl = `https://github.com/${owner}/${repo}/blob/main/CONTRIBUTING.md`;
+            await reply(
+              `Hey @${targetUser}, welcome and thanks for jumping in! Assigned this to you.\n\n` +
+              `- Check [CONTRIBUTING.md](${contributingUrl}) for local setup and test commands.\n` +
+              `- Feel free to open a draft PR early or ping @visweshdev here if you hit any snags.\n` +
+              `- If your plans change, just comment \`/unclaim\` to free it up for someone else.`
+            );
