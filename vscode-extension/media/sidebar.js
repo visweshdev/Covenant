@@ -4,7 +4,7 @@
   const SVG_NS = "http://www.w3.org/2000/svg";
   const INSTALL_COMMAND = "python -m pip install covenant-agents";
   const BUSY_ACTIONS = new Set([
-    "compile", "approve", "init", "python", "test", "amend",
+    "compile", "approve", "init", "uninstall", "python", "test", "amend",
     "draftStarter", "draftPack", "suggest", "saveDraft", "discardDraft",
   ]);
   const COPY_ACTIONS = new Set(["copyInstall", "copyStarter", "copyMcp", "copyHandoff"]);
@@ -420,6 +420,9 @@
       button("Change Python", "python", { compact: true, iconName: "terminal" }),
       button("Settings", "openSettings", { compact: true, iconName: "settings" }),
     ];
+    if (installedAll.length) {
+      actions.push(button("Uninstall Hooks", "uninstall", { compact: true }));
+    }
 
     return element("section", "card env-card",
       element("div", "section-header",
@@ -442,6 +445,14 @@
       ? installedAll.map((label) => element("span", "pill good", label))
       : [element("span", "pill warn", detectedAgents.length ? "Not installed" : "None installed")];
 
+    let uninstallBtn = "";
+    if (installedAll.length) {
+      uninstallBtn = element("button", "inline-link", element("span", "", "Uninstall Hooks"));
+      uninstallBtn.type = "button";
+      uninstallBtn.dataset.action = "uninstall";
+      uninstallBtn.setAttribute("aria-label", "Uninstall Covenant hooks");
+    }
+
     const settingsBtn = element("button", "inline-link", icon("settings", 12), element("span", "", "Settings"));
     settingsBtn.type = "button";
     settingsBtn.dataset.action = "openSettings";
@@ -450,7 +461,10 @@
     return element("section", "status-strip",
       element("div", "strip-row",
         element("span", "strip-label", "Hooks"),
-        element("div", "strip-chips", ...hookChips),
+        element("span", "strip-right",
+          element("div", "strip-chips", ...hookChips),
+          uninstallBtn,
+        ),
       ),
       element("div", "strip-row",
         element("span", "strip-label", "Compiler"),

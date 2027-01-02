@@ -34,7 +34,10 @@ code --install-extension covenant-0.1.4.vsix
 4. Select **Set Up Hooks** to install Git hooks plus auto-detected or selected native agent hooks
    (**Claude Code, Cursor, Gemini CLI, Codex CLI, GitHub Copilot / VS Code**).
    Choose **Start Task** if the hooks are already in place or you want to pin a baseline
-   for editor checks only. Use the manual setup for existing Git hooks.
+   for editor checks only. Use **Uninstall Hooks** (`Covenant: Uninstall Hooks`) to remove
+   Covenant's Git and agent hooks and stop the daemon while keeping `covenant.yaml` and
+   your own hooks/settings (optionally deleting the repository's Covenant history with
+   `--purge`). Use the manual setup for existing Git hooks.
    [Git hook setup](https://github.com/visweshdev/Covenant/blob/main/docs/agents.md#git-hooks)
 
 ## Work in the sidebar

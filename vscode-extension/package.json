@@ -74,6 +74,10 @@
         "title": "Covenant: Set Up Hooks and Start Task"
       },
       {
+        "command": "covenant.uninstall",
+        "title": "Covenant: Uninstall Hooks"
+      },
+      {
         "command": "covenant.openRule",
         "title": "Covenant: Open Rule"
       },
