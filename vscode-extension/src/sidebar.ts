@@ -31,6 +31,7 @@ const commands = new Map([
   ["compile", "covenant.compile"],
   ["approve", "covenant.approve"],
   ["init", "covenant.init"],
+  ["uninstall", "covenant.uninstall"],
   ["refresh", "covenant.refresh"],
   ["openFolder", "workbench.action.files.openFolder"],
   ["trust", "workbench.trust.manage"],

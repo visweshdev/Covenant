@@ -496,3 +496,92 @@ test("Overview surfaces hooks, budget usage meters, and Rules displays excluded 
   const excludedChip = panel.querySelector("li.code-chip.excluded");
   assert.equal(excludedChip?.textContent, "data/cache/**");
 });
+
+test("Uninstall Hooks button visibility follows installed Git and agent hooks and disables while busy", () => {
+  const { panel, posted, sendState, click } = mountSidebar();
+  const baseStatus = {
+    has_session: true,
+    repo_covenant_changed: false,
+    testCommands: [],
+    eventCount: 0,
+    protected: [],
+    budgetUsage: {},
+    recent: [],
+    rules: [],
+  };
+
+  // Hidden when no Git or agent hooks are installed (even if an agent is detected)
+  sendState({
+    folder: "demo",
+    policy: true,
+    gitHooksInstalled: false,
+    starters,
+    rulePacks,
+    status: {
+      ...baseStatus,
+      harnesses: [{ id: "cursor", label: "Cursor", installed: false, detected: true, config_path: ".cursor/hooks.json" }],
+    },
+    reports: [],
+  });
+  assert.equal(panel.querySelector('button[data-action="uninstall"]'), null);
+  assert.match(panel.querySelector("section.status-strip")?.textContent ?? "", /Not installed/);
+  assert.doesNotMatch(panel.textContent, /Installed agent hooks/);
+
+  // Shown when only Git hooks are installed and posts the uninstall action
+  sendState({
+    folder: "demo",
+    policy: true,
+    gitHooksInstalled: true,
+    starters,
+    rulePacks,
+    status: { ...baseStatus, harnesses: [] },
+    reports: [],
+  });
+  const gitOnlyBtn = panel.querySelector('button[data-action="uninstall"]');
+  assert.ok(gitOnlyBtn);
+  assert.equal(gitOnlyBtn.textContent, "Uninstall Hooks");
+  click(gitOnlyBtn);
+  assert.equal((posted.at(-1) as { action?: string })?.action, "uninstall");
+
+  // Shown when only an agent hook is installed, and disabled while another action is busy
+  sendState({
+    folder: "demo",
+    policy: true,
+    gitHooksInstalled: false,
+    busy: "Uninstall hooks",
+    starters,
+    rulePacks,
+    status: {
+      ...baseStatus,
+      harnesses: [{ id: "claude", label: "Claude Code", installed: true, detected: true, config_path: ".claude/settings.local.json" }],
+    },
+    reports: [],
+  });
+  const agentOnlyBtn = panel.querySelector('button[data-action="uninstall"]');
+  assert.ok(agentOnlyBtn);
+  assert.equal(agentOnlyBtn.disabled, true);
+
+  // Environment card (no covenant.yaml): hidden when nothing installed, shown when hooks installed
+  sendState({
+    folder: "demo",
+    policy: false,
+    gitHooksInstalled: false,
+    harnesses: [{ id: "codex", label: "Codex CLI", installed: false, detected: true, config_path: ".codex/hooks.json" }],
+    starters,
+    rulePacks,
+    reports: [],
+  });
+  assert.equal(panel.querySelector('button[data-action="uninstall"]'), null);
+
+  sendState({
+    folder: "demo",
+    policy: false,
+    gitHooksInstalled: true,
+    harnesses: [],
+    starters,
+    rulePacks,
+    reports: [],
+  });
+  assert.ok(panel.querySelector('button[data-action="uninstall"]'));
+  assert.match(panel.querySelector('button[data-action="uninstall"]')?.className ?? "", /\bbtn-secondary\b/);
+});

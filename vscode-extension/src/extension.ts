@@ -820,6 +820,36 @@ export function activate(context: vscode.ExtensionContext): CovenantApi {
       if (code !== 0) void ctrl.failure("Repository setup failed.");
       else void vscode.window.showInformationMessage("Covenant task started. See the output for hook setup details.");
     })),
+    register("covenant.uninstall", (ctrl) => ctrl.act("Uninstall hooks", async () => {
+      const choice = await vscode.window.showWarningMessage(
+        "Uninstall Covenant hooks from this repository?",
+        {
+          modal: true,
+          detail:
+            "This removes Covenant's Git and agent hooks and stops the background daemon. " +
+            "covenant.yaml and your own hooks and settings are kept. " +
+            "\"Uninstall and Delete History\" also permanently deletes this repository's Covenant state and history.",
+        },
+        "Uninstall",
+        "Uninstall and Delete History",
+      );
+      if (!choice || !ctrl.isOpen) return;
+      const purge = choice === "Uninstall and Delete History";
+      const args = purge ? ["uninstall", "--purge"] : ["uninstall"];
+      const code = await ctrl.runLogged(
+        purge ? "Covenant: uninstalling hooks and history…" : "Covenant: uninstalling hooks…",
+        args,
+      );
+      if (code === 0) {
+        void vscode.window.showInformationMessage(
+          purge
+            ? "Covenant finished uninstalling hooks and removing history. See the output for details."
+            : "Covenant finished uninstalling hooks. See the output for details.",
+        );
+      } else {
+        void ctrl.failure("Uninstall did not complete successfully.");
+      }
+    })),
   );
 
   rebind();
