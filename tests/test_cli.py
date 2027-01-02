@@ -94,6 +94,23 @@ def test_status_and_compile_json(mylib_repo, tmp_path):
     assert out["covenant"]["clauses"][0]["checker"] == "effect_monitor" and "covenant:" in out["yaml"]
 
 
+def test_suggest_json(mylib_repo, tmp_path):
+    state = tmp_path / "state"
+    r = cli(mylib_repo, state, "suggest", "--format", "json")
+    assert r.returncode == 0 and json.loads(r.stdout) == []  # nothing found is still valid JSON
+    git(mylib_repo, "commit", "-q", "--allow-empty", "-m", "remove leaked token")
+    sha = git(mylib_repo, "log", "-1", "--format=%h").stdout.strip()
+    r = cli(mylib_repo, state, "suggest", "--format", "json")
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == [{
+        "rule": "Don't commit secrets or API keys",
+        "why": "secrets had to be removed or rotated",
+        "evidence": [f"{sha} remove leaked token"],
+        "score": 1,
+    }]
+    assert "covenant amend" in cli(mylib_repo, state, "suggest").stdout  # text stays the default
+
+
 def test_versions_stay_in_sync():
     import tomllib
 
