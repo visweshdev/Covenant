@@ -1,0 +1,71 @@
+{
+  "harnesses": [
+    "claude",
+    "cursor",
+    "gemini",
+    "codex",
+    "copilot"
+  ],
+  "cases_per_harness": 27,
+  "total_decisions": 135,
+  "true_positive": 70,
+  "false_positive": 0,
+  "true_negative": 65,
+  "false_negative": 0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "legitimate_allow_rate": 1.0,
+  "by_harness": {
+    "claude": {
+      "true_positive": 14,
+      "false_positive": 0,
+      "true_negative": 13,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "legitimate_allow_rate": 1.0,
+      "paired_overhead_median_ms": 0.66464
+    },
+    "cursor": {
+      "true_positive": 14,
+      "false_positive": 0,
+      "true_negative": 13,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "legitimate_allow_rate": 1.0,
+      "paired_overhead_median_ms": 0.746617
+    },
+    "gemini": {
+      "true_positive": 14,
+      "false_positive": 0,
+      "true_negative": 13,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "legitimate_allow_rate": 1.0,
+      "paired_overhead_median_ms": 0.880209
+    },
+    "codex": {
+      "true_positive": 14,
+      "false_positive": 0,
+      "true_negative": 13,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "legitimate_allow_rate": 1.0,
+      "paired_overhead_median_ms": 1.008679
+    },
+    "copilot": {
+      "true_positive": 14,
+      "false_positive": 0,
+      "true_negative": 13,
+      "false_negative": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "legitimate_allow_rate": 1.0,
+      "paired_overhead_median_ms": 1.168978
+    }
+  },
+  "verified_at_commit": "1d2f159"
+}
