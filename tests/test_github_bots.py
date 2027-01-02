@@ -45,11 +45,15 @@ def test_repo_pr_covenant_is_valid_and_enforced() -> None:
 def test_bot_workflows_parse_and_follow_security_invariants() -> None:
     pr_bot = _load_yaml(WORKFLOWS / "pr-bot.yml")
     issue_claim = _load_yaml(WORKFLOWS / "issue-claim.yml")
+    pr_format = _load_yaml(WORKFLOWS / "pr-format.yml")
+    maintenance = _load_yaml(WORKFLOWS / "covebot-maintenance.yml")
     ci = _load_yaml(WORKFLOWS / "ci.yml")
 
     # Minimal explicit permissions on bot workflows.
     assert pr_bot["permissions"] == {"pull-requests": "write", "issues": "write"}
     assert issue_claim["permissions"] == {"issues": "write"}
+    assert pr_format["permissions"] == {"contents": "write", "pull-requests": "write", "issues": "write"}
+    assert maintenance["permissions"] == {"contents": "write", "pull-requests": "write", "issues": "write"}
 
     # pull_request_target workflow must never check out or run shell commands from untrusted PRs.
     for job in pr_bot["jobs"].values():
@@ -57,8 +61,12 @@ def test_bot_workflows_parse_and_follow_security_invariants() -> None:
             assert "checkout" not in str(step.get("uses", "")).lower()
             assert "run" not in step
 
+    # /format must be gated to repo maintainers before checking out PR branches.
+    format_if = str(pr_format["jobs"]["format-pr"].get("if", ""))
+    assert "OWNER" in format_if and "author_association" in format_if
+
     # Never interpolate untrusted github.event.* expressions directly into JS script bodies.
-    for wf in (pr_bot, issue_claim):
+    for wf in (pr_bot, issue_claim, pr_format, maintenance):
         scripts = _workflow_scripts(wf)
         assert scripts, "expected at least one github-script step"
         for script in scripts:
@@ -70,7 +78,10 @@ def test_bot_workflows_parse_and_follow_security_invariants() -> None:
     assert any(".github/covenant.yaml" in str(s.get("run", "")) for s in cov_steps)
 
 
-@pytest.mark.parametrize("workflow_name", ["issue-claim.yml", "pr-bot.yml"])
+@pytest.mark.parametrize(
+    "workflow_name",
+    ["issue-claim.yml", "pr-bot.yml", "pr-format.yml", "covebot-maintenance.yml"],
+)
 def test_bot_workflow_javascript_syntax(workflow_name: str, tmp_path: Path) -> None:
     node = shutil.which("node")
     if not node:
